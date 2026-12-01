@@ -169,6 +169,10 @@ input.switch:checked::after{left:calc(100% - 1.3rem);background:var(--accent-ink
 .r:hover .n{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--mut)}
 #list .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
 .s{display:inline-flex;flex:none;color:var(--star)}
+.idx{display:inline-flex;flex:none;color:var(--accent-text)}
+.plats{display:inline-flex;align-items:center;gap:.3rem;vertical-align:-2px;color:var(--mut)}
+.plat{display:inline-flex;align-items:center}
+.sep{color:var(--mut);opacity:.75}
 .tag{flex:none;padding:.1rem .55rem;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:.6875rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
 .d{margin:0;color:var(--ink);opacity:.82;font-size:.875rem;line-height:1.4;overflow-wrap:anywhere}
 /* destination host: touch has no tooltip and no status bubble, so this is the only place it shows */
@@ -176,7 +180,9 @@ input.switch:checked::after{left:calc(100% - 1.3rem);background:var(--accent-ink
 .x{position:relative;z-index:2;display:flex;gap:.2rem .9rem;flex-wrap:wrap;margin-top:.25rem}
 .x .c{color:var(--accent-text);font-size:.8125rem;font-weight:800;white-space:nowrap;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent-text) 40%,transparent);text-underline-offset:3px}
 .x .c:hover{text-decoration-color:var(--accent-text)}
-@media(hover:hover) and (pointer:fine){.r .x{max-height:0;opacity:0;overflow:hidden;margin-top:0;transition:max-height .15s,opacity .15s}.r:hover .x,.r:focus-within .x,.r.on .x{max-height:2.5rem;opacity:1;margin-top:.25rem}}
+.x .c.c-ico{display:inline-flex;align-items:center;vertical-align:-2px;text-decoration:none;opacity:.9}
+.x .c.c-ico:hover{opacity:1}
+@media(hover:hover) and (pointer:fine){#list .r .x{max-height:0;opacity:0;overflow:hidden;margin-top:0;transition:max-height .15s,opacity .15s}#list .r:hover .x,#list .r:focus-within .x,#list .r.on .x{max-height:2.5rem;opacity:1;margin-top:.25rem}}
 .pb{position:relative;z-index:2;display:grid;flex:none;place-items:center;width:2.75rem;height:2.75rem;padding:0;border:0;border-radius:50%;background:none;color:var(--mut);transition:color .12s,background-color .12s}
 .pb:hover{color:var(--ink);background:var(--chip)}
 .pb svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -249,15 +255,32 @@ input.switch:checked::after{left:calc(100% - 1.3rem);background:var(--accent-ink
 .cat-sec-toggle::after{content:"\25be";font-size:.7rem}
 .cat-sec.open .cat-sec-toggle::after{content:"\25b4"}
 
-/* wide screens: the section list becomes a card grid. A single-column list wastes
-   ~900px per row (median description is 26 chars) and caps the viewport at 7 rows. */
-@media(min-width:900px){
-.cat-sec>.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(19rem,1fr));align-items:start;gap:.5rem;padding:.6rem;overflow:visible}
-.cat-sec>.list>.r{border:1px solid var(--card-line);border-radius:16px}
-.cat-sec>.list>.sub{grid-column:1/-1;margin-top:.25rem;border-radius:12px;border-top:0}
-/* extras stay in the flow here: a hover-revealed row would grow the card and shove the grid down */
-.cat-sec>.list>.r .x{max-height:none;opacity:1;margin-top:.25rem}
-}
+/* section rows: clean FMHY-style inline markdown lines */
+.r.line{padding:.38rem .85rem .38rem .55rem;min-height:2.5rem;gap:.35rem;cursor:default;border-radius:0!important}
+.r.line::before{display:none}
+.r.line .n::after{content:none}
+.r.line:hover .n{text-decoration:none}
+.r.line .n:hover{text-decoration:underline;text-underline-offset:3px}
+.r.line .m{flex-direction:row;align-items:flex-start;gap:.3rem;overflow:visible}
+.r.line .pb-line{position:relative;width:1.65rem;height:1.65rem;margin-top:.04rem;flex:none;opacity:1}
+.r.line .pb-star{color:var(--star)}
+.r.line .pb-star svg{stroke-width:1.85}
+.r.line .pb-star:hover{color:var(--star);background:color-mix(in srgb,var(--star) 15%,transparent)}
+.r.line .pb-star[aria-pressed=true]{color:var(--star);background:none}
+.r.line .pb-dot{color:var(--mut)}
+.r.line .pb-dot svg{stroke-width:2.1}
+.r.line .pb-dot:hover{color:var(--accent-text);background:var(--chip)}
+.r.line .pb-dot[aria-pressed=true]{color:var(--accent-text);background:none}
+.r.line .pb-idx{color:var(--accent-text)}
+.r.line .pb-idx svg{stroke-width:1.9}
+.r.line .pb-idx:hover{background:color-mix(in srgb,var(--accent-text) 14%,transparent)}
+.r.line .pb-idx[aria-pressed=true]{background:none;color:var(--accent-text)}
+.r.line .line-body{flex:1;min-width:0;font-size:.9375rem;line-height:1.5;overflow-wrap:anywhere}
+.r.line .line-body .idx{vertical-align:-2px;margin-right:.2rem}
+.r.line .n{font-size:.96875rem;font-weight:750;color:var(--accent-text)}
+.r.line .d{display:inline;opacity:.86;font-size:.90625rem}
+.r.line .x{display:inline;margin-top:0}
+.r.line .x .c{font-size:.875rem;font-weight:700}
 
 /* footer */
 footer{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;align-items:center;justify-content:space-between;margin-top:2.75rem;padding-top:1.1rem;border-top:1px solid var(--card-line);color:var(--mut);font-size:.8125rem}
@@ -392,6 +415,7 @@ body:not(.q):has(.bar:focus-within){--dockh:4.9rem}
 .c{position:relative;display:inline-flex;align-items:center;min-height:1.75rem}
 .c::after{content:"";position:absolute;inset:-.5rem -.35rem}
 .rm{width:1.75rem;height:1.75rem}
+.r.line .pb-line::after{content:"";position:absolute;inset:-.55rem}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}.pin:hover .plate{transform:none}}
 

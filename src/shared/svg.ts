@@ -30,14 +30,25 @@ const GROUP_ICON: Record<string, string> = {
 };
 export const groupSvg = (key: string, size: number): string => wrap(size, GROUP_ICON[key] ?? GROUP_ICON.more!);
 
+const STAR5 = "12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2";
+
 /** FMHY pick marker: the brand's four-point star, filled. */
 export const starSvg = (size: number): string =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"><path d="${STAR4}"/></svg>`;
 
-export const PIN_SVG = wrap(
-  15,
-  '<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>',
-);
+/** FMHY top pick marker (🌟): five-point star. */
+export const star5Svg = (size: number): string =>
+  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"><polygon points="${STAR5}"/></svg>`;
+
+/** FMHY index/directory marker (2x2 directory grid: hollow when unbookmarked, fills solid when bookmarked). */
+export const indexSvg = (size: number): string =>
+  wrap(size, '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>');
+
+/** Hollow circle marker for regular section rows (fills when bookmarked). */
+export const circleSvg = (size: number): string => wrap(size, '<circle cx="12" cy="12" r="5"/>');
+
+/** Hollow 5-point star for pin/bookmark button (fills via CSS when aria-pressed=true). */
+export const PIN_SVG = wrap(16, `<polygon points="${STAR5}"/>`);
 
 export const backSvg = (size: number): string =>
   wrap(size, '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>');
@@ -91,3 +102,49 @@ export const engineSvg = (k: string, size: number): string => (ENGINE_SVG[k] ?? 
 
 /** Content of a dock chip (logo + name): written into the page at build time and rebuilt by the dock at runtime. */
 export const chipInner = (e: Engine, size: number): string => `${engineSvg(e.k, size)}<span>${e.n}</span>`;
+
+const fillSvg = (size: number, d: string, evenodd = false): string =>
+  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"${evenodd ? ' fill-rule="evenodd"' : ""} aria-hidden="true"><path d="${d}"/></svg>`;
+
+const discordSvg = (size: number): string =>
+  fillSvg(size, "M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.7 1.3a18 18 0 0 0-5.4 0L8.6 3a19.8 19.8 0 0 0-4.9 1.4C.6 9-.2 13.5.2 18a20 20 0 0 0 6 3l1.3-2.1a13 13 0 0 1-2-.9l.5-.4a14.2 14.2 0 0 0 12 0l.5.4a13 13 0 0 1-2 .9L17.8 21a20 20 0 0 0 6-3c.5-5.2-.8-9.6-3.5-13.6zM8.5 15.3c-1.2 0-2.1-1.1-2.1-2.4 0-1.3.9-2.4 2.1-2.4s2.1 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4zm7 0c-1.2 0-2.1-1.1-2.1-2.4 0-1.3.9-2.4 2.1-2.4s2.1 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4z");
+
+const telegramSvg = (size: number): string =>
+  fillSvg(size, "M21.9 3.6a1 1 0 0 0-1.3-.9L2.5 9.8a1 1 0 0 0 0 1.8l4.7 1.7 1.8 5.6a.9.9 0 0 0 1.5.4l2.7-2.7 4.7 3.5a1 1 0 0 0 1.6-.6l2.4-15.9zM9.4 13.8l8.6-6.9-6.8 8-.3 3-1.5-4.1z");
+
+const xSvg = (size: number): string =>
+  fillSvg(size, "M18.2 2.2h3.3l-7.2 8.2 8.5 11.4h-6.6l-5.2-6.8-6 6.8H1.7l7.7-8.8L1.2 2.2H8l4.7 6.2 5.5-6.2zm-1.2 17.6h1.8L7.1 4.1H5.2l11.8 15.7z");
+
+const youtubeSvg = (size: number): string =>
+  fillSvg(size, "M23 7s-.2-1.6-.9-2.3c-.9-.9-1.9-.9-2.3-1C16.5 3.5 12 3.5 12 3.5s-4.5 0-7.8.2c-.4.1-1.4.1-2.3 1C1.2 5.4 1 7 1 7S.8 8.9.8 10.8v1.8c0 1.9.2 3.8.2 3.8s.2 1.6.9 2.3c.9.9 2.1.9 2.6 1 1.9.2 7.5.2 7.5.2s4.5 0 7.8-.2c.4-.1 1.4-.1 2.3-1 .7-.7.9-2.3.9-2.3s.2-1.9.2-3.8v-1.8C23.2 8.9 23 7 23 7zM9.7 15V8.5l6.2 3.3L9.7 15z");
+
+const infoSvg = (size: number): string =>
+  wrap(size, '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>');
+
+const PLAT_SVG: Record<string, (size: number) => string> = {
+  windows: (s) => fillSvg(s, "M3 5.5 10.5 4.4v7.1H3zm8.5-1.2L21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zm8.5 0H21V21l-9.5-1.4z"),
+  macos: (s) => fillSvg(s, "M16.5 12.6c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.7-1.3-.1-2.5.8-3.1.8-.7 0-1.7-.8-2.8-.7-1.4 0-2.7.8-3.5 2.1-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7s1.7.7 2.8.7c1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.4 1.2-2.4-.1-.1-2.6-1-2.6-3.4zm-2.1-6.2c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 2-.5 2.5-1.2z"),
+  linux: (s) => fillSvg(s, "M12 2c-2.2 0-3.5 1.7-3.5 4.2 0 1.2.3 2 .1 2.7-.4 1-1.9 2.7-2.4 4.5-.5 1.8.2 3.3 1.4 4.1-.3.5-.4 1.1 0 1.6.5.6 1.7.9 2.9.6.6-.1 1-.4 1.5-.4s.9.3 1.5.4c1.2.3 2.4 0 2.9-.6.4-.5.3-1.1 0-1.6 1.2-.8 1.9-2.3 1.4-4.1-.5-1.8-2-3.5-2.4-4.5-.2-.7.1-1.5.1-2.7C15.5 3.7 14.2 2 12 2zm-1.7 3.2a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6zm3.4 0a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6zM12 10.6c2.1 0 3.3 2 3.3 4.3 0 2-1.2 3.1-3.3 3.1s-3.3-1.1-3.3-3.1c0-2.3 1.2-4.3 3.3-4.3z", true),
+  android: (s) => fillSvg(s, "M17.6 9.5 19.3 6.6a.4.4 0 1 0-.7-.4l-1.7 3a9.8 9.8 0 0 0-9.8 0l-1.7-3a.4.4 0 1 0-.7.4l1.7 2.9C3.9 10.9 2.2 13.5 2 16.5h20c-.2-3-1.9-5.6-4.4-7zM7.5 13.8a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm9 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"),
+  ios: (s) => wrap(s, '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'),
+};
+
+/** Platform glyph for Windows, macOS/Mac, Linux, Android, iOS; null for anything else. */
+export function platformSvg(name: string, size: number): string | null {
+  const k = name.toLowerCase();
+  const fn = PLAT_SVG[k === "mac" ? "macos" : k];
+  return fn ? fn(size) : null;
+}
+
+/** Static SVG for common FMHY extra-link labels (GitHub, Discord, Telegram, Subreddit, X, Info, YouTube). */
+export function extraSvg(label: string, url: string, size: number): string | null {
+  const l = label.trim().toLowerCase();
+  if (l === "github" || ((l === "source" || l === "source code" || l === "repo") && /github\.com/i.test(url))) return githubSvg(size);
+  if (l === "discord" || (/discord\.(gg|com\/invite)/i.test(url) && l === "chat")) return discordSvg(size);
+  if (l === "telegram" || (/^t\.me$/i.test(l))) return telegramSvg(size);
+  if (l === "subreddit" || l === "reddit") return redditSvg(size);
+  if (l === "x" || l === "twitter") return xSvg(size);
+  if (l === "youtube") return youtubeSvg(size);
+  if (l === "info" || l === "note" || l === "notes" || l === "availability" || l === "warning" || l === "limits") return infoSvg(size);
+  return null;
+}

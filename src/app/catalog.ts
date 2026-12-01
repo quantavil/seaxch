@@ -1,6 +1,6 @@
 /** The loaded dataset: which pages exist, the search index over them, and the opt-in NSFW page. */
 import { fmtCount as fmt } from "../shared/pages";
-import { F_STAR, type PageData } from "../shared/types";
+import { F_STAR, F_TOP, type PageData } from "../shared/types";
 import { loadNsfw } from "./data";
 import { $ } from "./dom";
 import { toRows } from "./model";
@@ -20,7 +20,7 @@ export const visiblePages = () => pages.filter((p) => !p.nsfw || prefs.nsfw);
 const sum = (p: PageData, pick: (e: PageData["s"][number]["e"][number]) => boolean) =>
   p.s.reduce((n, s) => n + s.e.filter(pick).length + s.b.reduce((m, b) => m + b.e.filter(pick).length, 0), 0);
 export const countOf = (p: PageData) => sum(p, () => true);
-export const starCount = (p: PageData) => sum(p, (e) => !!(e[3] & F_STAR));
+export const starCount = (p: PageData) => sum(p, (e) => !!(e[3] & (F_STAR | F_TOP)));
 
 /** Take the pages the boot merged (seed + stored); the NSFW page is re-attached when it is loaded. */
 export function setPages(next: PageData[]): void {

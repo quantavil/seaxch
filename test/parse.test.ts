@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { scanLinks } from "../src/shared/links";
 import { parsePage } from "../src/shared/parse";
 import { PAGES } from "../src/shared/pages";
-import { unaccounted, F_INDEX, F_STAR } from "../src/shared/types";
+import { unaccounted, F_INDEX, F_STAR, F_TOP } from "../src/shared/types";
 import { DOCS, flat, hasDocs, parseLines } from "./helpers";
 import baseline from "./baseline.json";
 
@@ -34,9 +34,9 @@ describe("grammar", () => {
     const r = parseLines("* ⭐ **[Name](https://a.example)** - Movies / TV / No Sign-Up");
     expect(flat(r.page)).toEqual([["Name", "https://a.example", "Movies / TV / No Sign-Up", F_STAR]]);
   });
-  test("🌟 is starred too; 🌐 is index", () => {
+  test("🌟 is top pick; 🌐 is index", () => {
     const r = parseLines("* 🌟 **[A](https://a.example)** - x", "* 🌐 **[B](https://b.example)** - y", "* ⭐🌐 [C](https://c.example)");
-    expect(flat(r.page).map((e) => e[3])).toEqual([F_STAR, F_INDEX, F_STAR | F_INDEX]);
+    expect(flat(r.page).map((e) => e[3])).toEqual([F_TOP, F_INDEX, F_STAR | F_INDEX]);
   });
   test("multiple primaries share description; [2] [3] are mirrors", () => {
     const r = parseLines("* **[Rive](https://r.a)**, [2](https://r.b), [3](https://r.c) or [Cors](https://c.a), [2](https://c.b) - Movies / [Discord](https://d.example)");

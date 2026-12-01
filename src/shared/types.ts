@@ -1,13 +1,14 @@
 /** Bump when the parser's output shape or semantics change: client data with a different value is discarded. */
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 
 export type Pair = [label: string, url: string];
 
 /** [name, url, desc, flags, alts?, extras?]. Trailing empty fields are omitted. */
 export type Entry = [name: string, url: string, desc: string, flags: number, alts?: Pair[], extras?: Pair[]];
 
-export const F_STAR = 1; // ⭐ or 🌟 (upstream treats both as "starred")
+export const F_STAR = 1; // ⭐ starred pick
 export const F_INDEX = 2; // 🌐 index / list-of-lists
+export const F_TOP = 4; // 🌟 top / glowing star pick
 
 export type Sub = { n: string; e: Entry[] };
 export type Section = { n: string; e: Entry[]; b: Sub[] };

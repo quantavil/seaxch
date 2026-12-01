@@ -6,7 +6,7 @@ export type Row = {
   n: string;
   u: string;
   d: string;
-  /** flags (F_STAR | F_INDEX) */
+  /** flags (F_STAR | F_INDEX | F_TOP) */
   f: number;
   /** mirrors, extra links */
   a: Pair[];

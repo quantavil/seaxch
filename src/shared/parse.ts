@@ -1,6 +1,6 @@
 import { hash } from "./hash";
 import { canon, hostOf, isHttpUrl, isInternal, scanLinks, type MdLink } from "./links";
-import { emptyStats, F_INDEX, F_STAR, type Entry, type PageData, type Pair, type Section, type Stats, type Sub } from "./types";
+import { emptyStats, F_INDEX, F_STAR, F_TOP, type Entry, type PageData, type Pair, type Section, type Stats, type Sub } from "./types";
 
 /*
  * Hand-written, tolerant line parser for FMHY's markdown. No markdown library.
@@ -130,7 +130,7 @@ export function parsePage(key: string, title: string, text: string): ParseResult
     for (;;) {
       while (body[i] === " " || body[i] === "\t") i++;
       if (body.startsWith("⭐", i)) { flags |= F_STAR; i += 1; }
-      else if (body.startsWith("🌟", i)) { flags |= F_STAR; i += 2; }
+      else if (body.startsWith("🌟", i)) { flags |= F_TOP; i += 2; }
       else if (body.startsWith("🌐", i)) { flags |= F_INDEX; i += 2; }
       else if (body.startsWith("↪", i)) { pointer = true; i += 1; }
       else break;

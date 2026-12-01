@@ -1,5 +1,5 @@
 import uFuzzy from "@leeoniya/ufuzzy";
-import { F_STAR } from "../shared/types";
+import { F_STAR, F_TOP } from "../shared/types";
 import type { Row } from "./model";
 
 const OPTS: uFuzzy.Options = {
@@ -105,7 +105,7 @@ export function search(ix: Index, query: string, f: Filters, limit = 200): { hit
     const i = idxs[pos]!;
     const r = ix.rows[i]!;
     if (r.ns && !f.nsfw) continue;
-    const starred = !!(r.f & F_STAR);
+    const starred = !!(r.f & (F_STAR | F_TOP));
     if (f.star && !starred) continue;
     // an FMHY star is worth 1.5 tiers: a starred name-prefix match outranks an unstarred exact match
     scored.push({ i, k: tier(ix, i, qn, terms) + (starred ? 0 : STAR_WEIGHT), pos });

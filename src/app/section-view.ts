@@ -1,7 +1,7 @@
 /** A page's own view: header, Picks/Everything switch, scoped filter, jump strip + rail, and the folding section cards. */
 import { GROUP_OF, monogram } from "../shared/groups";
 import { fmtCount as fmt } from "../shared/pages";
-import { F_STAR, type PageData } from "../shared/types";
+import { F_STAR, F_TOP, type PageData } from "../shared/types";
 import { countOf, starCount } from "./catalog";
 import { $, el } from "./dom";
 import { entryRow } from "./model";
@@ -62,7 +62,7 @@ function syncSec(sc: SecData): void {
 }
 
 function sectionEl(p: PageData, s: PageData["s"][number], idx: number, picks: boolean): SecData | null {
-  const keep = (e: { 3: number }) => !(picks || prefs.star) || !!(e[3] & F_STAR);
+  const keep = (e: { 3: number }) => !(picks || prefs.star) || !!(e[3] & (F_STAR | F_TOP));
   const direct = s.e.filter(keep);
   const subs = s.b.map((b) => ({ n: b.n, e: b.e.filter(keep) })).filter((b) => b.e.length);
   const n = direct.length + subs.reduce((m, b) => m + b.e.length, 0);
@@ -82,7 +82,7 @@ function sectionEl(p: PageData, s: PageData["s"][number], idx: number, picks: bo
 
   const ol = el("ol", "list");
   const row = (e: PageData["s"][number]["e"][number], sub: string): RowItem => {
-    const item = { el: rowEl(entryRow(e, p, s.n, sub)), text: rowText(e) };
+    const item = { el: rowEl(entryRow(e, p, s.n, sub), true), text: rowText(e) };
     ol.append(item.el);
     return item;
   };
