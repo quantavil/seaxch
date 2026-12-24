@@ -21,7 +21,6 @@
     "@leeoniya/ufuzzy": "^1.0.19"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.12",
     "@types/bun": "^1.5.0",
     "knip": "^6.58.0",
     "playwright": "^1.66.1",
