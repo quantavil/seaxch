@@ -1,329 +1,219 @@
-/** A page's own view: header, Picks/Everything switch, scoped filter, jump strip + rail, and the folding section cards. */
-import { GROUP_OF, monogram } from "../shared/groups";
+/**
+ * A page's own view. Every FMHY heading is one short list: its picks first, the rest one tap away. Words
+ * that every link in a list repeats are said once above it, so rows show only what tells them apart.
+ */
+import { GROUP_OF } from "../shared/groups";
 import { fmtCount as fmt } from "../shared/pages";
-import { F_STAR, F_TOP, type PageData } from "../shared/types";
-import { countOf, starCount } from "./catalog";
+import type { PageData } from "../shared/types";
+import { searchSvg } from "../shared/svg";
+import { countOf } from "./catalog";
 import { $, el } from "./dom";
-import { entryRow } from "./model";
-import { catHue, rowEl } from "./render";
-import { groupSvg, searchSvg } from "../shared/svg";
+import { best, isPick, toTopics, type Row, type Topic } from "./model";
+import { descParts, rowEl } from "./render";
 import { prefs } from "./store";
 
-type RowItem = { el: HTMLElement; text: string };
-type SubGroup = { subLi: HTMLElement; subText: string; rows: RowItem[] };
-type SecData = {
-  sec: HTMLElement;
-  name: string;
-  countEl: HTMLElement;
-  toggleEl: HTMLElement;
-  /** every <li> in the list, in order: rows and sub-headers, for the fold */
-  items: HTMLElement[];
-  origCount: number;
-  /** user asked for the whole section (remembered for the visit) */
-  expanded: boolean;
-  /** a filter is running: fold is suspended so hits are never hidden */
-  forced: boolean;
-  direct: RowItem[];
-  subs: SubGroup[];
-};
+/** Links shown per list before "more". */
+const TOP = 5;
 
-/** Rows kept visible in a collapsed section. A 380-link category is ~47 screens of
- *  scrolling on a phone; this folds it to ~10 while every section stays reachable. */
-const COLLAPSE_N = 12;
+/** Lists the reader opened stay open for the rest of the visit. */
+const opened = new Set<string>();
+let observer: IntersectionObserver | null = null;
+/** What the view on screen was built from */
+let built: { page: PageData; key: string } | undefined;
 
-/** Sections the reader opened themselves — they stay open for the rest of the visit. */
-const expandedSecs = new Set<string>();
+type List = { box: HTMLElement; heading: string; rows: { el: HTMLElement; text: string }[]; key: string; more: HTMLButtonElement };
+type Sec = { box: HTMLElement; name: string; lists: List[] };
 
-/** Picks (FMHY-starred) first: the reader chose a topic, not 370 links. Remembered for the visit. */
-let picksMode = true;
-let sectionObserver: IntersectionObserver | null = null;
-
-const rowText = (e: { 0: string; 2: string }) => `${e[0]} ${e[2]}`.toLowerCase();
-
-// ---------- section cards ----------
-function syncSec(sc: SecData): void {
-  const open = sc.expanded || sc.forced;
-  let seen = 0;
-  for (const li of sc.items) {
-    const isRow = li.classList.contains("r");
-    if (isRow) seen++;
-    // a sub-header folds once the cut is reached, so none can survive without rows
-    li.classList.toggle("over", !open && (isRow ? seen > COLLAPSE_N : seen >= COLLAPSE_N));
-  }
-  sc.sec.classList.toggle("open", open);
-  const foldable = sc.origCount > COLLAPSE_N;
-  sc.toggleEl.hidden = !foldable || sc.forced;
-  if (foldable) {
-    sc.toggleEl.textContent = open ? "Show less" : `Show all ${fmt(sc.origCount)}`;
-    sc.toggleEl.setAttribute("aria-expanded", String(open));
-    sc.toggleEl.setAttribute("aria-label", open ? `Collapse ${sc.name}` : `Show all ${fmt(sc.origCount)} links`);
-  }
-  if (!sc.forced) sc.countEl.textContent = fmt(open ? sc.origCount : Math.min(sc.origCount, COLLAPSE_N));
+/** Description parts present in every row (lists of four or more). */
+function shared(rows: Row[]): string[] {
+  if (rows.length < 4) return [];
+  return descParts(rows[0]!).filter((p) => rows.every((r) => descParts(r).some((o) => o.toLowerCase() === p.toLowerCase())));
 }
 
-function sectionEl(p: PageData, s: PageData["s"][number], idx: number, picks: boolean): SecData | null {
-  const keep = (e: { 3: number }) => !(picks || prefs.star) || !!(e[3] & (F_STAR | F_TOP));
-  const direct = s.e.filter(keep);
-  const subs = s.b.map((b) => ({ n: b.n, e: b.e.filter(keep) })).filter((b) => b.e.length);
-  const n = direct.length + subs.reduce((m, b) => m + b.e.length, 0);
-  if (!n) return null;
+/** Show the first few, or everything that matches the filter. */
+function sync(l: List, terms: string[], headingHit: boolean): number {
+  const open = opened.has(l.key);
+  // never fold away a single row: the button would take the space it saves
+  const cut = l.rows.length <= TOP + 1 ? l.rows.length : TOP;
+  let visible = 0;
+  l.rows.forEach((r, i) => {
+    const show = terms.length ? headingHit || terms.every((t) => r.text.includes(t)) : open || i < cut;
+    r.el.hidden = !show;
+    if (show) visible++;
+  });
+  l.more.hidden = !!terms.length || cut === l.rows.length;
+  l.more.textContent = open ? "Show less" : `${fmt(l.rows.length - cut)} more`;
+  l.more.setAttribute("aria-expanded", String(open));
+  l.more.setAttribute("aria-label", `${open ? "Show fewer" : `Show all ${fmt(l.rows.length)}`} in ${l.heading}`);
+  l.box.hidden = !visible;
+  return visible;
+}
 
-  const sec = el("section", "cat-sec");
-  sec.id = `sec-${idx}`;
-  const count = el("span", "cat-sec-count", fmt(n));
-  const left = el("div", "cat-sec-header-left");
-  left.append(el("h3", "", s.n), count);
-  const hdr = el("div", "cat-sec-header");
-  hdr.append(left);
+function listEl(t: Topic, pageKey: string): List {
+  const rows = best(t.rows);
+  const common = shared(rows);
+  const omit = new Set(common.map((p) => p.toLowerCase()));
+  const heading = t.sb || t.sc;
 
-  const toggle = el("button", "cat-sec-toggle");
-  toggle.type = "button";
-  toggle.hidden = true;
-
+  const box = el("div", "topic");
+  box.id = t.id;
+  if (t.sb || common.length) {
+    const head = el("div", "topic-head");
+    if (t.sb) head.append(el("h4", "", t.sb));
+    if (common.length) head.append(el("span", "common", `All: ${common.join(" \u00b7 ")}`));
+    box.append(head);
+  }
   const ol = el("ol", "list");
-  const row = (e: PageData["s"][number]["e"][number], sub: string): RowItem => {
-    const item = { el: rowEl(entryRow(e, p, s.n, sub), true), text: rowText(e) };
-    ol.append(item.el);
-    return item;
-  };
-  const directRows = direct.map((e) => row(e, ""));
-  const subGroups = subs.map((b): SubGroup => {
-    const subLi = el("li", "sub", b.n);
-    ol.append(subLi);
-    return { subLi, subText: b.n.toLowerCase(), rows: b.e.map((e) => row(e, b.n)) };
+  const items = rows.map((r) => {
+    const li = rowEl(r, { omit });
+    ol.append(li);
+    return { el: li, text: `${r.n} ${r.d} ${r.h}`.toLowerCase() };
   });
+  const more = el("button", "more");
+  more.type = "button";
+  box.append(ol, more);
 
-  sec.append(hdr, ol, toggle);
-  const data: SecData = {
-    sec,
-    name: s.n,
-    countEl: count,
-    toggleEl: toggle,
-    items: [...ol.children] as HTMLElement[],
-    origCount: n,
-    expanded: expandedSecs.has(sec.id),
-    forced: false,
-    direct: directRows,
-    subs: subGroups,
-  };
-  toggle.addEventListener("click", () => {
-    data.expanded = !data.expanded;
-    if (data.expanded) expandedSecs.add(sec.id);
-    else expandedSecs.delete(sec.id);
-    syncSec(data);
-    // the button sits at the end of a long card: pull the card back into view when it folds
-    if (!data.expanded && sec.getBoundingClientRect().top < 0) sec.scrollIntoView({ block: "start" });
+  const l: List = { box, heading, rows: items, key: `${pageKey}:${t.id}`, more };
+  more.addEventListener("click", () => {
+    if (!opened.delete(l.key)) opened.add(l.key);
+    sync(l, [], false);
+    // the button sits at the end of the list: bring the list back when it folds above the screen
+    if (!opened.has(l.key) && box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: "start" });
   });
-  syncSec(data);
-  return data;
+  sync(l, [], false);
+  return l;
 }
 
-function setHidden(node: HTMLElement, hidden: boolean): void {
-  if (node.hidden !== hidden) node.hidden = hidden;
-}
+const smooth = (): ScrollBehavior => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: smooth(), block: "start" });
 
-function filterSections(secs: SecData[], text: string): void {
-  const terms = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const all = (hay: string) => terms.every((t) => hay.includes(t));
-  for (const sc of secs) {
-    // a filter must never leave a hit hidden behind the fold
-    if (sc.forced !== terms.length > 0) {
-      sc.forced = terms.length > 0;
-      syncSec(sc);
-    }
-    let visible = 0;
-    for (const r of sc.direct) {
-      const match = !terms.length || all(r.text);
-      setHidden(r.el, !match);
-      if (match) visible++;
-    }
-    for (const sub of sc.subs) {
-      let subVis = 0;
-      const subMatch = terms.length > 0 && all(sub.subText);
-      for (const r of sub.rows) {
-        const match = !terms.length || subMatch || all(r.text);
-        setHidden(r.el, !match);
-        if (match) {
-          visible++;
-          subVis++;
-        }
-      }
-      setHidden(sub.subLi, terms.length > 0 && subVis === 0);
-    }
-    setHidden(sc.sec, visible === 0);
-    // while folded, syncSec owns the badge (it shows how many are actually visible)
-    if (terms.length) {
-      const txt = fmt(visible);
-      if (sc.countEl.textContent !== txt) sc.countEl.textContent = txt;
-    }
-  }
-}
-
-// ---------- header ----------
-function monoEl(p: PageData): HTMLElement {
-  const mono = el("span", "mono");
-  mono.setAttribute("aria-hidden", "true");
-  const grp = GROUP_OF[p.k];
-  if (grp) mono.innerHTML = groupSvg(grp.k, 26);
-  else mono.textContent = monogram(p.n);
-  return mono;
-}
-
-function picksSwitch(shown: boolean, picks: boolean, onPick: (picks: boolean) => void): HTMLElement {
-  const seg = el("div", "seg");
-  seg.setAttribute("role", "group");
-  seg.setAttribute("aria-label", "Which links to show");
-  seg.hidden = !shown;
-  for (const [label, on, val] of [["Picks", picks, true], ["Everything", !picks, false]] as const) {
-    const b = el("button", "", label);
+/** The section index: a rail beside the lists on wide screens, a sticky strip above them on narrow ones. */
+function sectionNav(label: string, secs: Sec[]): { nav: HTMLElement; markActive: (id: string) => void } {
+  const nav = el("nav", "jump");
+  nav.setAttribute("aria-label", label);
+  nav.hidden = secs.length < 2;
+  const buttons = secs.map((s, i) => {
+    const b = el("button", i ? "" : "active", s.name);
     b.type = "button";
-    b.setAttribute("aria-pressed", String(on));
-    b.addEventListener("click", () => {
-      if (picksMode !== val) onPick(val);
+    b.addEventListener("click", () => jump(s.box.id));
+    nav.append(b);
+    return b;
+  });
+  const markActive = (id: string) =>
+    buttons.forEach((b, i) => {
+      const on = secs[i]!.box.id === id;
+      b.classList.toggle("active", on);
+      // scroll the strip itself, never scrollIntoView: that would also scroll the page
+      if (on && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2, behavior: smooth() });
     });
-    seg.append(b);
-  }
-  return seg;
+  return { nav, markActive };
 }
 
-/** The scoped filter box in the header; `run` gets the text (debounced while typing, at once on clear). */
-function filterBox(name: string, run: (text: string) => void): { box: HTMLElement; input: HTMLInputElement } {
-  const box = el("div", "cat-search-box");
+/** `shown`: the view is already on screen, so an unrelated re-route must not rebuild it under the reader. */
+export function showView(p: PageData, shown: boolean): void {
+  const key = `${location.hash} ${prefs.star} ${prefs.newTab}`;
+  if (shown && built?.page === p && built.key === key) return;
+  built = { page: p, key };
+
+  const topics = toTopics([p])
+    .map((t) => (prefs.star ? { ...t, rows: t.rows.filter(isPick) } : t))
+    .filter((t) => t.rows.length);
+
+  const secs: Sec[] = [];
+  for (const t of topics) {
+    let s = secs.at(-1);
+    if (!s || s.name !== t.sc) {
+      const box = el("section", "sec");
+      box.id = `group-${secs.length}`;
+      box.append(el("h3", "", t.sc));
+      secs.push((s = { box, name: t.sc, lists: [] }));
+    }
+    const l = listEl(t, p.k);
+    s.lists.push(l);
+    s.box.append(l.box);
+  }
+
+  const title = el("div", "page-title");
+  title.append(el("h2", "", p.n), el("p", "", [GROUP_OF[p.k]?.n, `${fmt(countOf(p))} links`].filter(Boolean).join(" \u00b7 ")));
+
+  const filter = el("label", "filter");
+  filter.innerHTML = searchSvg(18);
   const input = el("input");
   input.type = "search";
   input.id = "cat-q";
-  input.placeholder = `Filter ${name}…`;
-  input.setAttribute("aria-label", `Filter in ${name}`);
+  input.placeholder = "Filter this page";
+  input.setAttribute("aria-label", `Filter ${p.n}`);
   input.autocomplete = "off";
-  input.autocapitalize = "off";
   input.spellcheck = false;
-  const clear = el("button", "", "×");
-  clear.type = "button";
-  clear.id = "cat-clr";
-  clear.setAttribute("aria-label", "Clear filter");
-  clear.hidden = true;
+  filter.append(input);
 
+  const head = el("div", "page-head");
+  head.append(title, filter);
+
+  const none = el("p", "none");
+  none.hidden = true;
+  const everywhere = el("button", "btn", "Search all of FMHY and the web");
+  everywhere.type = "button";
+  everywhere.addEventListener("click", () => {
+    const q = $<HTMLInputElement>("q");
+    q.value = input.value;
+    q.dispatchEvent(new Event("input"));
+    q.focus();
+  });
+  none.append(el("span", "", "Nothing on this page matches."), everywhere);
+
+  const content = el("div", "page-lists");
+  content.append(...secs.map((s) => s.box), none);
+
+  const filterNow = () => {
+    const terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let total = 0;
+    for (const s of secs) {
+      let visible = 0;
+      for (const l of s.lists) {
+        const headings = `${s.name} ${l.heading}`.toLowerCase();
+        visible += sync(l, terms, terms.length > 0 && terms.every((t) => headings.includes(t)));
+      }
+      s.box.hidden = !visible;
+      total += visible;
+    }
+    none.hidden = total > 0;
+  };
   let timer = 0;
-  let raf = 0;
-  const apply = (text: string, now: boolean) => {
-    clear.hidden = !text;
+  input.addEventListener("input", () => {
     clearTimeout(timer);
-    cancelAnimationFrame(raf);
-    if (now) run(text);
-    else timer = window.setTimeout(() => (raf = requestAnimationFrame(() => run(text))), 30);
-  };
-  const reset = () => {
-    input.value = "";
-    apply("", true);
-  };
-  clear.addEventListener("click", () => {
-    reset();
-    input.focus();
+    timer = window.setTimeout(filterNow, 60);
   });
-  input.addEventListener("input", () => apply(input.value, false));
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") reset();
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    if (!input.value) return input.blur();
+    input.value = "";
+    filterNow();
   });
 
-  const icon = el("span");
-  icon.innerHTML = searchSvg(18);
-  icon.firstElementChild!.setAttribute("aria-hidden", "true");
-  box.append(icon.firstElementChild!, input, clear);
-  return { box, input };
-}
+  const { nav, markActive } = sectionNav(`Sections in ${p.n}`, secs);
+  const layout = el("div", "page-layout");
+  layout.append(nav, content);
 
-// ---------- jump strip (phones) and rail (desktop) ----------
-const jump = (id: string) =>
-  document.getElementById(id)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-
-function sectionNav(p: PageData, secs: SecData[]): { strip: HTMLElement; rail: HTMLElement; markActive: (id: string) => void } {
-  const item = (cls: string, d: SecData, countTag: "i", countCls = "") => {
-    const b = el("button", cls);
-    b.type = "button";
-    b.append(el("span", "", d.name), el(countTag, countCls, fmt(d.origCount)));
-    b.addEventListener("click", () => jump(d.sec.id));
-    return b;
-  };
-
-  const strip = el("nav", "sec-chips");
-  strip.setAttribute("aria-label", `Sections in ${p.n}`);
-  strip.hidden = secs.length < 2;
-  const chips = secs.map((d) => item("sec-chip", d, "i", "chip-count"));
-  strip.append(...chips);
-
-  const rail = el("aside", "cat-rail");
-  rail.setAttribute("aria-label", "Category sections");
-  const nav = el("nav", "cat-rail-nav");
-  const railItems = secs.map((d, i) => {
-    const b = item(`cat-rail-item${i === 0 ? " active" : ""}`, d, "i");
-    b.dataset.target = d.sec.id;
-    return b;
-  });
-  nav.append(...railItems);
-  rail.append(el("div", "cat-rail-title", "Sections"), nav);
-
-  const markActive = (id: string) => {
-    for (const it of railItems) it.classList.toggle("active", it.dataset.target === id);
-    chips.forEach((c, i) => {
-      const on = secs[i]?.sec.id === id;
-      c.classList.toggle("active", on);
-      // keep the active chip visible in the horizontal strip. Scroll the strip
-      // itself, never scrollIntoView — that would also scroll the page.
-      if (on) strip.scrollTo({ left: Math.max(0, c.offsetLeft - (strip.clientWidth - c.offsetWidth) / 2), behavior: "smooth" });
-    });
-  };
-  return { strip, rail, markActive };
-}
-
-export function showView(p: PageData, keepScroll = false): void {
-  const nPicks = starCount(p);
-  const picks = picksMode && nPicks > 0;
-  const grp = GROUP_OF[p.k];
-
-  let sections: SecData[] = [];
-  const { box, input } = filterBox(p.n, (text) => filterSections(sections, text));
-
-  const hero = el("div", "cat-head");
-  hero.style.setProperty("--h", String(catHue(p.k)));
-  const title = el("div", "m");
-  title.append(
-    el("h2", "", p.n),
-    el("p", "cat-sub", [grp?.n, nPicks ? `${fmt(nPicks)} picks of ${fmt(countOf(p))} links` : `${fmt(countOf(p))} links`].filter(Boolean).join(" · ")),
+  observer?.disconnect();
+  observer = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) if (e.isIntersecting && !input.value) markActive(e.target.id);
+    },
+    { rootMargin: "-10% 0px -70% 0px" },
   );
-  hero.append(
-    monoEl(p),
-    title,
-    picksSwitch(nPicks > 0, picks, (val) => {
-      picksMode = val;
-      showView(p, true);
-    }),
-    box,
-  );
+  for (const s of secs) observer.observe(s.box);
 
-  const content = el("div", "cat-content");
-  sections = p.s.map((s, idx) => sectionEl(p, s, idx, picks)).filter((x): x is SecData => !!x);
-  content.append(...sections.map((d) => d.sec));
+  $("view").replaceChildren(head, layout);
+  scrollTo(0, 0);
 
-  const { strip, rail, markActive } = sectionNav(p, sections);
-  const layout = el("div", "cat-layout");
-  layout.append(rail, content);
-
-  sectionObserver?.disconnect();
-  sectionObserver = null;
-  if ("IntersectionObserver" in window) {
-    sectionObserver = new IntersectionObserver(
-      (entries) => {
-        if (input.value.trim()) return;
-        for (const ent of entries) if (ent.isIntersecting) markActive(ent.target.id);
-      },
-      { rootMargin: "-10% 0px -70% 0px" },
-    );
-    for (const d of sections) sectionObserver.observe(d.sec);
+  // a topic opened from search results: unfold it and go there
+  const id = location.hash.match(/\?sec=(sec-[\d-]+)/)?.[1];
+  const hit = secs.flatMap((s) => s.lists).find((l) => l.box.id === id);
+  if (hit) {
+    opened.add(hit.key);
+    sync(hit, [], false);
+    hit.box.scrollIntoView({ block: "start" });
   }
-
-  $("view").replaceChildren(hero, strip, layout);
-  if (!keepScroll) scrollTo(0, 0);
-
-  const target = location.hash.match(/\?sec=(sec-\d+)/);
-  if (target) jump(target[1]!);
 }

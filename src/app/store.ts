@@ -2,12 +2,14 @@
 import { DEFAULT_ENGINES, LEGACY_ENGINE_ORDER, engineOf } from "../shared/engines";
 import { emit } from "./dom";
 
-type Pin = [url: string, name: string, clicks: number];
+export type Pin = [url: string, name: string, clicks: number];
 type Recent = [url: string, name: string, host: string, time: number];
 export type Theme = "system" | "light" | "dark";
 
 export type Prefs = {
   pins: Pin[];
+  /** the shelf has been changed at least once, so it no longer falls back to the starter set */
+  own: boolean;
   nsfw: boolean;
   star: boolean;
   newTab: boolean;
@@ -35,9 +37,10 @@ const sameOrder = (a: readonly string[], b: readonly string[]) => a.length === b
 export function parsePrefs(raw: string | null): Prefs {
   const p: Prefs = {
     pins: [],
+    own: false,
     nsfw: false,
     star: false,
-    newTab: true,
+    newTab: false,
     icons: true,
     theme: "system",
     recents: [],
@@ -48,17 +51,19 @@ export function parsePrefs(raw: string | null): Prefs {
   try {
     const o = JSON.parse(raw || "{}");
     p.pins = parsePins(o.pins);
+    p.own = o.own === 1 || p.pins.length > 0;
     p.nsfw = o.nsfw === 1;
     p.star = o.star === 1;
-    if (o.newTab !== undefined) p.newTab = o.newTab !== 0;
+    // before `ev` 2 every save carried the old "new tab" default, which is wrong for a home page: not a choice
+    if (o.ev === 2) p.newTab = o.newTab !== 0;
     if (o.icons !== undefined) p.icons = o.icons !== 0;
     if (o.theme === "light" || o.theme === "dark" || o.theme === "system") p.theme = o.theme;
     if (Array.isArray(o.recents)) p.recents = o.recents.filter(isPair).slice(0, 8);
     if (Array.isArray(o.engines)) {
       // drop keys that no longer exist (removed engines) and repeats, then append engines added since
       const kept: string[] = [...new Set<string>(o.engines.filter(isKnown))];
-      // a first-release order (Yandex first) that was never re-saved by this version is not a choice: it moves to the current default once (`ev` marks orders written since)
-      if (kept.length && !(o.ev !== 1 && sameOrder(kept, LEGACY_ENGINE_ORDER))) p.engines = [...kept, ...DEFAULT_ENGINES.filter((k) => !kept.includes(k))];
+      // a first-release order (Yandex first) that was never re-saved since is not a choice: it moves to the current default once (`ev` marks orders written since)
+      if (kept.length && !(!o.ev && sameOrder(kept, LEGACY_ENGINE_ORDER))) p.engines = [...kept, ...DEFAULT_ENGINES.filter((k) => !kept.includes(k))];
     }
     if (Array.isArray(o.disabledEngines)) p.disabledEngines = o.disabledEngines.filter(isKnown);
     if (engineOf(o.suggest)?.sg) p.suggest = o.suggest;
@@ -84,6 +89,7 @@ export function save(): void {
       KEY,
       JSON.stringify({
         pins: prefs.pins,
+        own: prefs.own ? 1 : 0,
         nsfw: prefs.nsfw ? 1 : 0,
         star: prefs.star ? 1 : 0,
         newTab: prefs.newTab ? 1 : 0,
@@ -91,7 +97,7 @@ export function save(): void {
         theme: prefs.theme,
         recents: prefs.recents,
         engines: prefs.engines,
-        ev: 1,
+        ev: 2,
         disabledEngines: prefs.disabledEngines,
         suggest: prefs.suggest,
       }),

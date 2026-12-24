@@ -64,3 +64,15 @@ describe("parseSuggestions", () => {
     for (const bad of [null, "x", [], ["a"], ["a", "nope"], { 1: ["x"] }]) expect(parseSuggestions(bad, "a")).toEqual([]);
   });
 });
+
+test("links open in the same tab unless this version saved a choice", () => {
+  expect(parsePrefs(null).newTab).toBe(false);
+  expect(parsePrefs('{"newTab":1,"ev":1}').newTab).toBe(false); // the old default, saved along with everything else
+  expect(parsePrefs('{"newTab":1,"ev":2}').newTab).toBe(true);
+});
+
+test("a shelf that already has pins is the reader's own", () => {
+  expect(parsePrefs('{"pins":[["https://a.example/","A",0]]}').own).toBe(true);
+  expect(parsePrefs('{"pins":[]}').own).toBe(false);
+  expect(parsePrefs('{"pins":[],"own":1}').own).toBe(true);
+});

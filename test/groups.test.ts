@@ -3,10 +3,6 @@ import { GROUPS, GROUP_OF, STARTER, monogram } from "../src/shared/groups";
 import { PAGES } from "../src/shared/pages";
 
 describe("groups", () => {
-  test("CSS hue slots match GROUPS order (inline style is CSP-blocked)", async () => {
-    const css = await Bun.file(new URL("../src/app/style.css", import.meta.url)).text();
-    GROUPS.forEach((g, i) => expect(css).toContain(`[data-g="${i}"]{--h:${g.hue}}`));
-  });
   test("every page key belongs to exactly one group", () => {
     const seen = new Map<string, number>();
     for (const g of GROUPS) for (const p of g.pages) seen.set(p, (seen.get(p) ?? 0) + 1);

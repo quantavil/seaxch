@@ -27,7 +27,8 @@ export function buildIndex(rows: Row[]): Index {
   const nn = rows.map((r) => strip(r.n));
   const hay = rows.map((r, i) => {
     const plain = r.n.toLowerCase();
-    return `${plain} ${r.h.toLowerCase()} ${r.d.toLowerCase()}` + (nn[i] !== plain ? ` ${nn[i]}` : "");
+    // headings carry what a link is for: "Bitwarden" never says "password manager", its heading does
+    return `${plain} ${r.h.toLowerCase()} ${r.d.toLowerCase()} ${r.sc.toLowerCase()} ${r.sb.toLowerCase()}` + (nn[i] !== plain ? ` ${nn[i]}` : "");
   });
   return { rows, hay, nn, strict: new uFuzzy(OPTS), typo: new uFuzzy({ ...OPTS, intraMode: 1 }) };
 }
@@ -108,7 +109,8 @@ export function search(ix: Index, query: string, f: Filters, limit = 200): { hit
     const starred = !!(r.f & (F_STAR | F_TOP));
     if (f.star && !starred) continue;
     // an FMHY star is worth 1.5 tiers: a starred name-prefix match outranks an unstarred exact match
-    scored.push({ i, k: tier(ix, i, qn, terms) + (starred ? 0 : STAR_WEIGHT), pos });
+    const bonus = r.f & F_TOP ? -0.25 : starred ? 0 : STAR_WEIGHT;
+    scored.push({ i, k: tier(ix, i, qn, terms) + bonus, pos });
   }
   scored.sort((a, b) => a.k - b.k || a.pos - b.pos);
 

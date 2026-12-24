@@ -1,9 +1,8 @@
 /** Kept apart from groups.ts so the critical-path bundle does not carry the 8 group definitions. */
 
 /**
- * Shown on a fresh device so the shelf is never empty. Plain links, not pins:
- * they do not enter localStorage and vanish as soon as the reader pins something.
- * Ten, so a phone (5 tiles per row) fills exactly two rows.
+ * Shown on a fresh device so the shelf is never empty. They stay out of localStorage until the reader
+ * first changes the shelf, and then they become ordinary pins (see pins.ts).
  */
 export const STARTER: readonly { n: string; u: string }[] = [
   { n: "ChatGPT", u: "https://chatgpt.com/" },

@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { bump, isPinned, renderPins, togglePin } from "../src/app/pins";
+import { bump, isPinned, renderPins, reorderPins, togglePin } from "../src/app/pins";
 import { prefs } from "../src/app/store";
 import { STARTER } from "../src/shared/starter";
 
 describe("pins unit tests", () => {
   beforeEach(() => {
     prefs.pins = [];
+    prefs.own = true; // most cases are about a shelf the reader already owns
     prefs.icons = false; // the mock DOM has no Image; favicons are layered on top of the monogram anyway
   });
 
@@ -26,7 +27,7 @@ describe("pins unit tests", () => {
     expect(prefs.pins.length).toBe(0);
   });
 
-  test("renderPins shows starter picks with no pins, the shelf in insertion order with pins", () => {
+  test("renderPins shows the starter set until the shelf is changed, then exactly what the reader keeps", () => {
     const sec = { hidden: false };
     const edit = {
       hidden: false,
@@ -35,7 +36,6 @@ describe("pins unit tests", () => {
         if (k === "aria-pressed") this.pressed = v;
       },
     };
-    const title = { textContent: "" };
     const container = {
       _text: "something",
       get textContent() {
@@ -62,7 +62,6 @@ describe("pins unit tests", () => {
       getElementById(id: string) {
         if (id === "pins-sec") return sec;
         if (id === "edit") return edit;
-        if (id === "shelf-title") return title;
         return null;
       },
       createElement(tag: string) {
@@ -83,54 +82,44 @@ describe("pins unit tests", () => {
       },
     };
 
-    // 1. With no pins: section stays visible with non-removable starter tiles, edit hidden
-    renderPins(container as any);
-    expect(sec.hidden).toBe(false);
-    expect(edit.hidden).toBe(true);
-    expect(edit.pressed).toBe("false");
-    expect(title.textContent).toBe("Starter picks");
-    expect(container.classList.classes.has("edit")).toBe(false);
-    expect(container.children.length).toBe(STARTER.length);
-    expect((container.children[0] as any).children.length).toBe(2); // plate, label
-    expect(prefs.pins.length).toBe(0);
-
-    // 2. With pins: should be visible
-    togglePin("https://test.example/", "Test");
+    // 1. Untouched: the starter set plus the Add tile, editable, nothing stored
+    prefs.own = false;
     renderPins(container as any);
     expect(sec.hidden).toBe(false);
     expect(edit.hidden).toBe(false);
-    expect(title.textContent).toBe("Your shelf");
-    expect(container.children.length).toBe(2); // the pin and the Add tile
-    expect((container.children[1] as any).className).toBe("pin add");
-    const pinAnchor = container.children[0] as any;
+    expect(container.children.length).toBe(STARTER.length + 1);
+    expect((container.children.at(-1) as any).className).toBe("pin add");
+    expect(prefs.pins.length).toBe(0);
+    expect(isPinned(STARTER[0]!.u)).toBe(true);
+
+    // 2. The first pin keeps the starter tiles instead of replacing them
+    togglePin("https://test.example/", "Test");
+    renderPins(container as any);
+    expect(container.children.length).toBe(STARTER.length + 2);
+    const pinAnchor = container.children[STARTER.length] as any;
     expect(pinAnchor.tag).toBe("a");
     expect(pinAnchor.className).toBe("pin");
     expect(pinAnchor.href).toBe("https://test.example/");
-    const plateEl = pinAnchor.children[0];
+    const [plateEl, label, removeBtn] = pinAnchor.children;
     expect(plateEl.className).toBe("plate");
-    const mono = plateEl.children[0];
-    expect(mono.className).toBe("mono");
-    expect(mono.textContent).toBe("T");
-    const label = pinAnchor.children[1];
-    expect(label.className).toBe("lb");
+    expect(plateEl.children[0].className).toBe("mono");
+    expect(plateEl.children[0].textContent).toBe("T");
     expect(label.textContent).toBe("Test");
-    const removeBtn = pinAnchor.children[2];
     expect(removeBtn.className).toBe("rm");
 
-    // 3. Order is insertion order; clicking does not reshuffle tiles under the thumb
+    // 3. Order is insertion order; clicking does not reshuffle tiles, dragging does
     togglePin("https://second.example/", "Second");
     bump("https://second.example/");
-    renderPins(container as any);
-    expect(container.children.length).toBe(3);
-    expect((container.children[0] as any).href).toBe("https://test.example/");
-    expect((container.children[1] as any).href).toBe("https://second.example/");
+    expect(prefs.pins.slice(-2).map((p) => p[1])).toEqual(["Test", "Second"]);
+    reorderPins(["https://second.example/", ...prefs.pins.map((p) => p[0]).filter((u) => u !== "https://second.example/")]);
+    expect(prefs.pins[0]![1]).toBe("Second");
 
-    // 4. Removing all pins falls back to the starter picks
-    togglePin("https://test.example/", "Test");
-    togglePin("https://second.example/", "Second");
+    // 4. An emptied shelf stays empty: only the Add tile, nothing to edit
+    for (const [u, n] of [...prefs.pins]) togglePin(u, n);
     renderPins(container as any);
-    expect(sec.hidden).toBe(false);
     expect(edit.hidden).toBe(true);
-    expect(container.children.length).toBe(STARTER.length);
+    expect(edit.pressed).toBe("false");
+    expect(container.classList.classes.has("edit")).toBe(false);
+    expect(container.children.length).toBe(1);
   });
 });

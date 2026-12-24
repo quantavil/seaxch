@@ -85,7 +85,6 @@ describe("build output", () => {
   });
   test("NSFW toggle exists only because NSFW data was built; its row is listed but off by default", async () => {
     const html = await read("index.html");
-    expect(html).toContain('id="nsfw"');
     expect(html).toMatch(/class="dir off" id="t-nsfw"/);
   });
   test("service worker precaches the seed and all js, but NOT the NSFW file", async () => {
@@ -100,7 +99,7 @@ describe("build output", () => {
     expect(r.code).toBe(0);
     const files = await readdir(dir);
     expect(files.some((f) => f.startsWith("nsfw."))).toBe(false);
-    expect(await Bun.file(join(dir, "index.html")).text()).not.toContain('id="nsfw"');
+    expect(await Bun.file(join(dir, "index.html")).text()).not.toContain('id="t-nsfw"');
   }, 60_000);
   test("shelf is wrapped in pins-sec and revealed by script", async () => {
     const html = await read("index.html");

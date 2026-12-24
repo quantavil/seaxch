@@ -1,12 +1,12 @@
 /** Loaded after first paint (or on first interaction): routing and wiring for the dataset, search, category views and settings. */
 import type { Seed } from "../shared/types";
 import { loadSeed, mergePages, readStored } from "./data";
-import { bindNsfwTile, ensureNsfw, getIx, setPages, syncNsfwTile, visiblePages } from "./catalog";
+import { bindNsfwTile, ensureNsfw, getIx, getTopicIx, setPages, syncNsfwTile, visiblePages } from "./catalog";
 import { setEngineOrder } from "./dock";
 import { $, on } from "./dom";
 import { idbKV } from "./kv";
 import { bareHost } from "./nav";
-import { isPinned, renderPins, togglePin } from "./pins";
+import { isPinned, renderPins, reorderPins, togglePin } from "./pins";
 import { setPinned } from "./render";
 import { bindResultKeys, clearSelection, growLimit, resetLimit, showResults } from "./results";
 import { showView } from "./section-view";
@@ -38,6 +38,7 @@ function route(): void {
   if (!ready) return;
   const homeWasShown = !home.hidden;
   const settingsWasShown = !settingsView.hidden;
+  const viewWasShown = !view.hidden;
   if (homeWasShown) homeY = scrollY;
   const term = q.value.trim();
   document.body.classList.toggle("q", !!term);
@@ -49,7 +50,7 @@ function route(): void {
   const showSettings = !showRes && key === "settings";
   const away = showVw || showSettings;
 
-  for (const sel of [".bar", ".opts"]) document.querySelector<HTMLElement>(sel)!.hidden = away;
+  document.querySelector<HTMLElement>(".bar")!.hidden = away;
   list.hidden = st.hidden = !showRes;
   view.hidden = !showVw;
   settingsView.hidden = !showSettings;
@@ -64,7 +65,7 @@ function route(): void {
   }
   if (!home.hidden && !homeWasShown) scrollTo(0, homeY);
   if (showRes) showResults(term);
-  else if (showVw) showView(page!);
+  else if (showVw) showView(page!, viewWasShown);
   else if (!showSettings) {
     q.setAttribute("aria-expanded", "false");
     q.removeAttribute("aria-activedescendant");
@@ -77,12 +78,22 @@ const schedule = () => {
   resetLimit();
   clearSelection();
   clearTimeout(searchTimer);
-  searchTimer = window.setTimeout(route, 70);
+  searchTimer = window.setTimeout(run, 70);
 };
+const run = () => {
+  searchTimer = 0;
+  route();
+};
+/** Run a search that is still waiting on the debounce. */
+function flush(): void {
+  if (!searchTimer) return;
+  clearTimeout(searchTimer);
+  run();
+}
 
 // ---------- events ----------
 q.addEventListener("input", schedule);
-bindResultKeys(schedule);
+bindResultKeys(schedule, flush);
 hdrBack.addEventListener("click", goBack);
 clr.addEventListener("click", () => {
   q.value = "";
@@ -103,9 +114,11 @@ addEventListener("keydown", (e: KeyboardEvent) => {
   const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t.isContentEditable;
   if ((e.key === "/" && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
     e.preventDefault();
-    q.focus();
-    q.select();
-  } else if (e.key === "Escape" && location.hash === "#settings") {
+    // on a page view the search bar is hidden: its filter is the search box
+    const box = view.hidden ? q : $<HTMLInputElement>("cat-q");
+    box.focus();
+    box.select();
+  } else if (e.key === "Escape" && !typing && (!view.hidden || !settingsView.hidden)) {
     goBack();
   }
 });
@@ -150,6 +163,8 @@ on("open-settings", () => {
 // ---------- boot ----------
 async function boot(): Promise<void> {
   sortable($("dock-engines"), { item: ".dock-chip", axis: "x", onSort: setEngineOrder });
+  // tiles drag only while the shelf is being edited
+  sortable($("pins"), { item: ".pins.edit a.pin", axis: "x", onSort: (urls) => { reorderPins(urls); renderPins($("pins")); } });
   bindNsfwTile();
   let seed: Seed;
   try {
@@ -169,7 +184,7 @@ async function boot(): Promise<void> {
   route();
 
   const idle = window.requestIdleCallback?.bind(window) ?? ((f: () => void) => setTimeout(f, 2000));
-  idle(() => void getIx(), { timeout: 2000 });
+  idle(() => void (getIx(), getTopicIx()), { timeout: 2000 });
   idle(() => void import("./updater").then((m) => m.maybeUpdate(kv, seed)), { timeout: 10_000 });
 }
 

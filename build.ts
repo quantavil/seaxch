@@ -140,24 +140,9 @@ const css = (await cssBuild.outputs[0]!.text()).trim();
 
 // ---------------------------------------------------------------- 6. html, manifest, icons, service worker
 const counts: Record<string, number> = Object.fromEntries(pages.map((p) => [p.k, countEntries(p)]));
-const topStarred: Record<string, string[]> = {};
-const picks: Record<string, number> = {};
-for (const p of [...pages, ...(nsfw ? [nsfw] : [])]) {
-  const stars: string[] = [];
-  let n = 0;
-  for (const s of p.s) {
-    for (const e of [...s.e, ...s.b.flatMap((b) => b.e)]) {
-      if (!(e[3] & 1)) continue;
-      n++;
-      if (stars.length < 3) stars.push(e[0]);
-    }
-  }
-  topStarred[p.k] = stars;
-  picks[p.k] = n;
-}
 const unique = new Set<string>();
 for (const p of pages) for (const s of p.s) for (const e of [...s.e, ...s.b.flatMap((b) => b.e)]) unique.add(e[1].toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, ""));
-const html = renderHtml({ css, mainJs: main.name, counts, topStarred, picks, hasNsfw: !!nsfw });
+const html = renderHtml({ css, mainJs: main.name, counts, hasNsfw: !!nsfw });
 
 const files: Record<string, string | Uint8Array> = {
   "index.html": html,

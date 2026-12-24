@@ -1,14 +1,10 @@
 import { F_INDEX, F_STAR, F_TOP } from "../shared/types";
 import { canon } from "../shared/links";
-import { circleSvg, extraSvg, indexSvg, PIN_SVG, platformSvg, star5Svg, starSvg } from "../shared/svg";
-import { GROUP_OF } from "../shared/groups";
+import { extraSvg, indexSvg, PIN_SVG, platformSvg, star5Svg, starSvg } from "../shared/svg";
 import type { Row } from "./model";
 import { el } from "./dom";
 import { anchor } from "./nav";
 import { isPinned } from "./pins";
-
-/** Hue of the topic group a page belongs to (NSFW and unknown pages fall back to neutral amber). */
-export const catHue = (k: string) => GROUP_OF[k]?.hue ?? 45;
 
 /** Registrable-ish host: `fmy.github.io` -> `github.io`, `hub.com` stays. */
 function shortHost(host: string): string {
@@ -19,27 +15,28 @@ function shortHost(host: string): string {
 }
 
 // static markup only; nothing from the dataset ever goes through innerHTML
-function pinButton(url: string, name: string, svg = PIN_SVG, cls = ""): HTMLButtonElement {
-  const b = el("button", cls ? `pb ${cls}` : "pb");
+function pinButton(url: string, name: string): HTMLButtonElement {
+  const b = el("button", "pb");
   b.type = "button";
   b.dataset.u = url;
   b.dataset.n = name;
   b.dataset.k = canon(url);
   setPinned(b, isPinned(url));
-  b.innerHTML = svg;
+  b.innerHTML = PIN_SVG;
   return b;
 }
 
 export function setPinned(b: HTMLElement, on: boolean): void {
   b.setAttribute("aria-pressed", String(on));
   b.setAttribute("aria-label", (on ? "Unpin " : "Pin ") + b.dataset.n);
-  b.title = on ? "Unpin" : "Pin to start page";
+  b.title = on ? "Remove from your sites" : "Keep on your home screen";
 }
 
 function badge(cls: string, title: string, svg: string): HTMLSpanElement {
   const s = el("span", cls);
   s.title = title;
-  s.setAttribute("aria-hidden", "true");
+  s.setAttribute("role", "img");
+  s.setAttribute("aria-label", title);
   s.innerHTML = svg;
   return s;
 }
@@ -66,14 +63,6 @@ function renderSeg(seg: string): Node {
   return document.createTextNode(seg);
 }
 
-function appendDesc(target: HTMLElement, desc: string, sep: string): void {
-  const segs = desc.split(/\s+\/\s+/);
-  segs.forEach((seg, i) => {
-    if (i > 0) target.append(el("span", "sep", sep));
-    target.append(renderSeg(seg));
-  });
-}
-
 function extraAnchor(label: string, url: string): HTMLAnchorElement {
   const svg = extraSvg(label, url, 14);
   if (!svg) return anchor(url, "c", label);
@@ -84,76 +73,67 @@ function extraAnchor(label: string, url: string): HTMLAnchorElement {
   return a;
 }
 
-export function rowEl(r: Row, line = false): HTMLLIElement {
-  const li = el("li", line ? "r line" : "r");
-  // the row's left bar takes its page group's colour (set through the CSSOM: the CSP blocks style="")
-  li.style.setProperty("--h", String(catHue(r.pk)));
+/**
+ * The parts of a description ("Movies / TV / 4K"). A line naming several sites ("fast / CLI, Cloudflare /
+ * GitHub - Speed Tests") leaves those names in the text, right beside the links that carry them: drop them.
+ */
+export function descParts(r: Pick<Row, "d" | "x">): string[] {
+  if (!r.d) return [];
+  const labels = new Set(r.x.map(([l]) => l.toLowerCase()));
+  return r.d.split(/\s+\/\s+/).flatMap((part) => {
+    const [head = "", ...rest] = part.split(" - ");
+    const echo = head.split(/\s*(?:,|\bor\b)\s*/i).every((n) => labels.has(n.toLowerCase()) && !platformSvg(n, 13));
+    if (!echo) return [part];
+    return rest.length ? [rest.join(" - ")] : [];
+  });
+}
 
+type RowOpts = {
+  /** show where the link goes */
+  host?: boolean;
+  /** description parts (lower-cased) every row of the list shares, said once above it instead */
+  omit?: ReadonlySet<string>;
+};
+
+/** One link: name, FMHY marker, what it is, its extra links, and the pin button. */
+export function rowEl(r: Row, { host = false, omit }: RowOpts = {}): HTMLLIElement {
+  const li = el("li", "r");
   const m = el("div", "m");
+
+  const t = el("div", "t");
   const a = anchor(r.u, "n", r.n);
   a.dir = "auto";
   if (r.h) a.title = r.h;
+  t.append(a);
+  if (r.f & F_TOP) t.append(badge("s", "Top pick by FMHY", star5Svg(13)));
+  else if (r.f & F_STAR) t.append(badge("s", "Starred by FMHY", starSvg(12)));
+  if (r.f & F_INDEX) t.append(badge("idx", "Index / Directory", indexSvg(12)));
+  m.append(t);
 
-  if (line) {
-    const pb =
-      r.f & F_TOP
-        ? pinButton(r.u, r.n, star5Svg(14), "pb-line pb-star")
-        : r.f & F_STAR
-          ? pinButton(r.u, r.n, starSvg(14), "pb-line pb-star")
-          : r.f & F_INDEX
-            ? pinButton(r.u, r.n, indexSvg(14), "pb-line pb-idx")
-            : pinButton(r.u, r.n, circleSvg(14), "pb-line pb-dot");
-    m.append(pb);
-
-    const body = el("span", "line-body");
-    if ((r.f & (F_STAR | F_TOP)) && (r.f & F_INDEX)) body.append(badge("idx", "Index / Directory", indexSvg(12)), " ");
-    body.append(a);
-    if (r.d) {
+  const parts = descParts(r).filter((p) => !omit?.has(p.toLowerCase()));
+  if (parts.length || r.a.length || r.x.length) {
+    const body = el("div", "body");
+    if (parts.length) {
       const d = el("span", "d");
       d.dir = "auto";
-      d.append(el("span", "sep", " \u2013 "));
-      appendDesc(d, r.d, " / ");
+      parts.forEach((p, i) => {
+        if (i) d.append(el("span", "sep", " \u00b7 "));
+        d.append(renderSeg(p));
+      });
       body.append(d);
     }
     if (r.a.length || r.x.length) {
       const x = el("span", "x");
-      for (const [l, u] of r.a) {
-        x.append(el("span", "sep", " / "), anchor(u, "c", "Mirror " + l));
-      }
-      for (const [l, u] of r.x) {
-        x.append(el("span", "sep", " / "), extraAnchor(l, u));
-      }
+      for (const [l, u] of r.a) x.append(anchor(u, "c", "Mirror " + l));
+      for (const [l, u] of r.x) x.append(extraAnchor(l, u));
       body.append(x);
     }
     m.append(body);
-    li.append(m);
-    return li;
   }
 
-  const t = el("div", "t");
-  t.append(a);
-  if (r.f & F_TOP) t.append(badge("s", "Top pick by FMHY", star5Svg(12)));
-  else if (r.f & F_STAR) t.append(badge("s", "Starred by FMHY", starSvg(12)));
-  if (r.f & F_INDEX) t.append(badge("idx", "Index / Directory", indexSvg(12)));
-  // touch devices get no tooltip and no browser status bubble, so the destination
-  // has to be visible; margin-left:auto pins it to the right of the title row
-  if (r.h) t.append(el("span", "host", shortHost(r.h)));
-  m.append(t);
-
-  if (r.d) {
-    const d = el("p", "d");
-    d.dir = "auto";
-    appendDesc(d, r.d, " \u00b7 ");
-    m.append(d);
-  }
-
-  if (r.a.length || r.x.length) {
-    const x = el("div", "x");
-    for (const [l, u] of r.a) x.append(anchor(u, "c", "Mirror " + l));
-    for (const [l, u] of r.x) x.append(extraAnchor(l, u));
-    m.append(x);
-  }
-
-  li.append(m, pinButton(r.u, r.n));
+  li.append(m);
+  // touch devices get no tooltip and no status bubble, so the destination has to be visible
+  if (host && r.h) li.append(el("span", "host", shortHost(r.h)));
+  li.append(pinButton(r.u, r.n));
   return li;
 }

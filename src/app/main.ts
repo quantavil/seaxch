@@ -7,9 +7,9 @@ import { engineOf, engineUrl } from "../shared/engines";
 import { syncDock } from "./dock";
 import { $, applyTheme, el, emit, on } from "./dom";
 import { anchor, bareHost, openUrl } from "./nav";
-import { bump, renderPins, togglePin } from "./pins";
+import { bump, isPinned, renderPins, shelf, togglePin } from "./pins";
 import { plate } from "./plate";
-import { addRecent, clearRecents, prefs, save } from "./store";
+import { addRecent, clearRecents, prefs } from "./store";
 import { showToast } from "./toast";
 
 const q = $<HTMLInputElement>("q");
@@ -27,12 +27,13 @@ const ago = (t: number): string => {
   return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
 };
 
-/** "Lately": main links opened from anywhere. Rendered here so it paints without the dataset. */
+/** Recent: main links opened from anywhere that are not already on the shelf. Painted without the dataset. */
 function renderRecents() {
   const box = $("recents-list");
   box.textContent = "";
-  $("recents-sec").hidden = !prefs.recents.length;
-  for (const [u, n, h, t] of prefs.recents.slice(0, 6)) {
+  const items = prefs.recents.filter((r) => !isPinned(r[0])).slice(0, 6);
+  $("recents-sec").hidden = !items.length;
+  for (const [u, n, h, t] of items) {
     const a = anchor(u, "lrow");
     const text = el("span", "lt");
     text.append(el("b", "", n), el("small", "", t ? `${h} · ${ago(t)}` : h));
@@ -40,9 +41,13 @@ function renderRecents() {
     box.append(a);
   }
 }
+const renderHome = () => {
+  renderPins(pins);
+  renderRecents();
+};
 renderRecents();
 on("recents", renderRecents);
-on("pins", () => renderPins(pins));
+on("pins", renderHome);
 $("clr-recents").addEventListener("click", clearRecents);
 
 pins.addEventListener("click", (e) => {
@@ -51,18 +56,17 @@ pins.addEventListener("click", (e) => {
   if (rm) {
     e.preventDefault();
     const u = rm.dataset.u!;
-    const n = prefs.pins.find((x) => x[0] === u)?.[1] ?? "";
+    const n = shelf().find((x) => x[0] === u)?.[1] ?? "";
     const flip = () => {
       togglePin(u, n);
-      renderPins(pins);
       emit("pins");
     };
     flip();
-    showToast(`Unpinned ${n || "link"}`, flip);
+    showToast(`Removed ${n || "link"}`, flip);
     return;
   }
   if (t.closest(".add")) {
-    void import("./bookmark").then((m) => m.openBookmarkDialog(() => { renderPins(pins); emit("pins"); }));
+    void import("./bookmark").then((m) => m.openBookmarkDialog(() => emit("pins")));
     return;
   }
   if (pins.classList.contains("edit")) e.preventDefault();
@@ -78,17 +82,6 @@ const visit = (e: Event) => {
 };
 pins.addEventListener("click", visit);
 pins.addEventListener("auxclick", visit);
-
-for (const id of ["nsfw"] as const) {
-  const box = document.getElementById(id) as HTMLInputElement | null;
-  if (!box) continue;
-  box.checked = prefs[id];
-  box.addEventListener("change", () => {
-    prefs[id] = box.checked;
-    save();
-    emit("prefs");
-  });
-}
 
 const edit = $("edit");
 edit.addEventListener("click", () => {
@@ -115,6 +108,15 @@ addEventListener("keydown", (e: KeyboardEvent) => {
 
 $("btn-settings").addEventListener("click", () => void loadCore().then(() => emit("open-settings")));
 
+// `?q=` lets the browser use this page as its search engine
+const asked = new URLSearchParams(location.search).get("q");
+if (asked) {
+  q.value = asked;
+  history.replaceState(null, "", location.pathname + location.hash);
+  document.body.classList.add("q");
+  void loadCore().then(() => q.dispatchEvent(new Event("input")));
+}
+
 // Focus search only where keyboard is primary input
 if (matchMedia("(hover: hover) and (pointer: fine)").matches) q.focus({ preventScroll: true });
 
@@ -130,7 +132,8 @@ addEventListener("load", () => {
   if ("serviceWorker" in navigator) {
     const sw = navigator.serviceWorker;
     // a new build takes over the cache-first worker: reload once so this visit shows it, not the next one
-    if (sw.controller) sw.addEventListener("controllerchange", () => location.reload(), { once: true });
+    // never under someone's fingers: a reload would throw away what they are typing
+    if (sw.controller) sw.addEventListener("controllerchange", () => q.value || location.reload(), { once: true });
     sw.register(__SW__).catch((e) => console.warn("service worker registration failed", e));
   }
 });

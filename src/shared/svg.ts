@@ -17,19 +17,6 @@ export const trashSvg = (size: number): string =>
   wrap(size, '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>');
 export const closeSvg = (size: number): string => wrap(size, '<path d="M6 6l12 12M18 6 6 18"/>');
 
-/** One line glyph per topic group (keys match GROUPS in groups.ts); tinted by the group hue in CSS. */
-const GROUP_ICON: Record<string, string> = {
-  watch: '<rect x="3" y="5" width="18" height="14" rx="3.5"/><path d="M10.5 9.4v5.2l4.2-2.6z"/>',
-  read: '<path d="M12 6.5C10.2 5 7.6 4.5 4 4.5v13c3.6 0 6.2.6 8 2 1.8-1.4 4.4-2 8-2v-13c-3.6 0-6.2.5-8 2zM12 6.5v13"/>',
-  play: '<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M8 10.5v4M6 12.5h4M16 11.5h.01M18 13.5h.01"/>',
-  software: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15"/>',
-  make: '<path d="m4 20 1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19zM14 7l3 3"/>',
-  code: '<path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5"/>',
-  web: '<path d="M12 3 5 6v5.5c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6zM9 12l2.2 2.2L15.5 10"/>',
-  more: '<path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3.2"/>',
-};
-export const groupSvg = (key: string, size: number): string => wrap(size, GROUP_ICON[key] ?? GROUP_ICON.more!);
-
 const STAR5 = "12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2";
 
 /** FMHY pick marker: the brand's four-point star, filled. */
@@ -44,11 +31,8 @@ export const star5Svg = (size: number): string =>
 export const indexSvg = (size: number): string =>
   wrap(size, '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>');
 
-/** Hollow circle marker for regular section rows (fills when bookmarked). */
-export const circleSvg = (size: number): string => wrap(size, '<circle cx="12" cy="12" r="5"/>');
-
-/** Hollow 5-point star for pin/bookmark button (fills via CSS when aria-pressed=true). */
-export const PIN_SVG = wrap(16, `<polygon points="${STAR5}"/>`);
+/** Bookmark ribbon for "keep on your home screen" (fills via CSS when pressed). A star would read as an FMHY pick. */
+export const PIN_SVG = wrap(16, '<path d="M6 4h12v17l-6-4.5L6 21z"/>');
 
 export const backSvg = (size: number): string =>
   wrap(size, '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>');

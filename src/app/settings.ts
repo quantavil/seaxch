@@ -3,7 +3,7 @@ import { ENGINES, SUGGESTERS } from "../shared/engines";
 import { dragHandleSvg, engineSvg } from "../shared/svg";
 import { setEngineOrder, syncDock } from "./dock";
 import { $, applyTheme, el, emit } from "./dom";
-import { renderPins } from "./pins";
+import { renderPins, shelf } from "./pins";
 import { sortable } from "./sortable";
 import { clearRecents, parsePins, prefs, save, type Theme } from "./store";
 import { showToast } from "./toast";
@@ -122,13 +122,13 @@ function suggestRow(): HTMLElement {
 
 // ---------- pins backup ----------
 function exportPins(): void {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(prefs.pins, null, 2)], { type: "application/json" }));
+  const url = URL.createObjectURL(new Blob([JSON.stringify(shelf(), null, 2)], { type: "application/json" }));
   const a = el("a");
   a.href = url;
   a.download = "seaxch-pins.json";
   a.click();
   URL.revokeObjectURL(url);
-  showToast("Pins exported!");
+  showToast("Your sites were exported");
 }
 
 function importPinsButton(): HTMLLabelElement {
@@ -143,12 +143,12 @@ function importPinsButton(): HTMLLabelElement {
     try {
       const data: unknown = JSON.parse(await f.text());
       const pins = parsePins(data);
-      if (!Array.isArray(data) || pins.length !== data.length) return showToast("Invalid pins JSON file format.");
+      if (!Array.isArray(data) || pins.length !== data.length) return showToast("That file is not a list of sites");
       prefs.pins = pins;
+      prefs.own = true;
       save();
-      renderPins($("pins"));
       emit("pins");
-      showToast("Pins imported successfully!");
+      showToast("Your sites were imported");
     } catch {
       showToast("Could not parse JSON file.");
     }
@@ -157,12 +157,36 @@ function importPinsButton(): HTMLLabelElement {
   return label;
 }
 
+// ---------- home page ----------
+function copyRow(title: string, desc: string, value: string): HTMLDivElement {
+  const r = row(title, desc, action("Copy", () => {
+    void navigator.clipboard.writeText(value).then(
+      () => showToast("Copied"),
+      () => showToast("Copying is blocked here: select the address and copy it"),
+    );
+  }));
+  r.querySelector(".setting-info")!.append(el("code", "url", value));
+  return r;
+}
+
+function homeCard(): HTMLElement {
+  const here = location.origin + location.pathname;
+  return card(
+    "Make it your start page",
+    rows(
+      copyRow("Home page", "Paste into your browser's home page or new-tab setting.", here),
+      copyRow("Search engine", "Add as a custom search engine to search from the address bar.", `${here}?q=%s`),
+    ),
+  );
+}
+
 // ---------- the page ----------
 export function renderSettingsPage(container: HTMLElement): void {
   const head = el("div", "settings-head");
   const title = el("div", "settings-page-title");
-  title.append(el("h1", "", "Settings"), el("p", "settings-page-sub", "Search engines, appearance, privacy and your data."));
+  title.append(el("h1", "", "Settings"), el("p", "settings-page-sub", "Stored in this browser only."));
   head.append(title);
+
 
   const behaviour: HTMLElement[] = [
     row(
@@ -174,22 +198,21 @@ export function renderSettingsPage(container: HTMLElement): void {
         applyTheme(t);
       }),
     ),
-    toggleRow("Open links in new tab", "Keep Seaxch open", prefs.newTab, (on) => {
+    toggleRow("Open links in new tab", "Ctrl or ⌘-click opens a new tab either way", prefs.newTab, (on) => {
       prefs.newTab = on;
       save();
     }),
-    toggleRow("Starred only", "Only show FMHY-starred links", prefs.star, (on) => {
+    toggleRow("Picks only", "Hide links FMHY has not starred", prefs.star, (on) => {
       prefs.star = on;
       save();
       emit("prefs");
     }),
   ];
-  const nsfwBox = document.getElementById("nsfw") as HTMLInputElement | null;
-  if (nsfwBox) {
+  // the build lists the NSFW row only when it ships the data
+  if (document.getElementById("t-nsfw")) {
     behaviour.push(
       toggleRow("Show NSFW content", "Include adult directory", prefs.nsfw, (on) => {
         prefs.nsfw = on;
-        nsfwBox.checked = on;
         save();
         emit("prefs");
       }),
@@ -199,7 +222,7 @@ export function renderSettingsPage(container: HTMLElement): void {
   const data = [
     toggleRow(
       "Site icons",
-      "Fetch icons for your shelf and Lately from DuckDuckGo, which then sees the hostnames of those sites. Off shows letter tiles.",
+      "Fetch icons for your sites and recent links from DuckDuckGo, which then sees their hostnames. Off shows letter tiles.",
       prefs.icons,
       (on) => {
         prefs.icons = on;
@@ -208,18 +231,18 @@ export function renderSettingsPage(container: HTMLElement): void {
         emit("recents");
       },
     ),
-    row("Backup Pins", "Export or import your saved pins", (() => {
+    row("Back up your sites", "Export or import them as a file", (() => {
       const box = el("div", "setting-actions");
       box.append(action("Export", exportPins), importPinsButton());
       return box;
     })()),
-    row("Lately", "Clear the list of links you opened recently", action("Clear", () => {
+    row("Recent", "Clear the links you opened recently", action("Clear", () => {
       clearRecents();
       showToast("Recent history cleared");
     })),
   ];
 
   const grid = el("div", "settings-page-grid");
-  grid.append(enginesCard(), card("While you type", rows(suggestRow())), card("Appearance & behaviour", rows(...behaviour)), card("Privacy & data", rows(...data)));
+  grid.append(homeCard(), enginesCard(), card("While you type", rows(suggestRow())), card("Appearance & behaviour", rows(...behaviour)), card("Privacy & data", rows(...data)));
   container.replaceChildren(head, grid);
 }

@@ -1,6 +1,6 @@
 # Seaxch
 
-An instant personal start page for the [FMHY](https://fmhy.net) link directory: one search box over ~19,000 links, category browsing, pins, offline, and a client-side daily refresh. Static files only, no framework, no accounts, no tracking, no third-party requests.
+An instant personal start page for the [FMHY](https://fmhy.net) link directory: one search box over ~19,000 links, topic answers, your own sites, offline, and a client-side daily refresh. Static files only, no framework, no accounts, no tracking, no third-party requests.
 
 ## Quick start
 
@@ -16,7 +16,7 @@ bun run dev                 # serve dist/ on http://localhost:8080
 |---|---|
 | `bun run build` | Parse upstream pages, bundle, write `dist/`, enforce budgets |
 | `bun run dev [port]` | Static server for `dist/` |
-| `bun test` | 93 tests (parser, search, updater, NSFW, build) |
+| `bun test` | Unit tests (parser, search, topics, updater, NSFW, build) |
 | `bun run docs` | Download the upstream pages to `.cache/docs` |
 | `bun run check:live` | Parse today's live upstream and compare with `test/baseline.json` |
 | `bun run typecheck` | `tsc --noEmit` |
@@ -27,10 +27,11 @@ Build flags: `--docs DIR`, `--nsfw-md FILE` (use an already-decrypted NSFW markd
 
 ## Use it
 
-- **Firefox desktop / Chrome**: set the deployed URL as your homepage.
-- **Firefox Android**: Settings → Home → Custom URL, then menu → *Install* for the PWA.
-- **Keys**: `/` or `Ctrl/Cmd+K` focuses search · `↑ ↓` move · `Enter` searches the web with your first engine (Google by default; a row picked with the arrows opens instead) · `Ctrl/Cmd+Enter` does the same in a new tab · `Esc` clears.
-- **Pins**: pin button on any row. Pins are stored in this browser, ranked by how often you click them, and render before any data loads.
+- **Home page**: set the deployed URL as your browser's home page (Firefox Android: Settings → Home → Custom URL; *Install* gives the PWA).
+- **Address-bar search**: add `https://your.site/?q=%s` as a custom search engine. Both addresses have a Copy button in Settings.
+- **Search**: your own sites come first, then FMHY's list for what you asked ("password manager", "pdf editor"), then single links.
+- **Keys**: `/` or `Ctrl/Cmd+K` focuses search · `↑ ↓` move · `Enter` opens the selected row, otherwise searches the web · `Ctrl/Cmd+Enter` in a new tab · `Esc` clears or goes back · `Alt+1..9` opens a shelf tile.
+- **Your sites**: the bookmark button on any row, or the Add tile. The pencil edits; drag to reorder while editing.
 
 ## Deploy
 
@@ -47,12 +48,12 @@ NSFW is a **separate file** (`nsfw.<hash>.json`) that is only downloaded when yo
 
 ```
 build (you, rarely)                       browser
-  parse pages ─► seed.<hash>.json          first paint: index.html + main.js (13.1 KB gzip)
+  parse pages ─► seed.<hash>.json          first paint: index.html + main.js (~15 KB gzip)
   bundle app, inline CSS                    idle: core.js (dataset + uFuzzy + UI), service worker
   index.html, sw.js, icons ─► dist/         first open of each day: updater.js
 ```
 
-- **First paint** is `index.html` (CSS inlined, categories prerendered) plus a small script that draws your pins from `localStorage`. Nothing waits for the dataset.
+- **First paint** is `index.html` (CSS inlined, library prerendered) plus a small script that draws your sites from `localStorage`. Nothing waits for the dataset.
 - **Data**: the seed (~2 MB raw, ~580 KB gzip, fetched once, then cached by the service worker) plus optional per-page overrides in IndexedDB from the daily updater.
 - **Daily update** (first idle moment of the first open each day): the browser revalidates pages against GitHub with its own ETag (cheap 304s); a changed page is detected by hash, re-parsed, and stored. New data takes effect on the **next** open. An update that would shrink the dataset by more than 10% is rejected. Any error keeps current data.
 - **Offline**: the service worker precaches the shell and seed; every later load works with no network.
@@ -63,7 +64,7 @@ build (you, rarely)                       browser
 | | |
 |---|---|
 | Dataset | 19,900 entries · 19,057 unique URLs · 28,508 raw links, every one accounted for (+552 NSFW) |
-| First paint payload | 13.1 KB gzip (budget 20) · critical JS 3.2 KB gzip (budget 6) |
+| First paint payload | 14.6 KB gzip (budget 20) · critical JS 4.9 KB gzip (budget 6) |
 | Seed | ~2 MB raw · ~580 KB gzip (one-time, then cached) |
 | Search | uFuzzy over the full dataset, per keystroke, no network |
 

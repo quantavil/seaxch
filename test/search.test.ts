@@ -66,3 +66,8 @@ describe.skipIf(!hasDocs)("search quality on the real dataset", () => {
     expect(performance.now() - t).toBeLessThan(200);
   });
 });
+
+test("a link is found by what its heading says it is for", () => {
+  const p = parsePage("t", "T", "# ► Internet\n## ▷ Password Managers\n* ⭐ [Bitwarden](https://bitwarden.com/) - All Platforms").page;
+  expect(search(buildIndex(toRows([p])), "password manager", { star: false, nsfw: false }).hits.map((h) => h.r.n)).toEqual(["Bitwarden"]);
+});
