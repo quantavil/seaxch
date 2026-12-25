@@ -3,7 +3,7 @@ import { DEFAULT_ENGINES, LEGACY_ENGINE_ORDER, engineOf } from "../shared/engine
 import { emit } from "./dom";
 
 export type Pin = [url: string, name: string];
-type Recent = [url: string, name: string, host: string];
+type Recent = [url: string, name: string, host: string, count?: number];
 export type Theme = "system" | "light" | "dark";
 
 export type Prefs = {
@@ -31,7 +31,7 @@ const isKnown = (x: unknown): x is string => typeof x === "string" && !!engineOf
 const isPair = (x: unknown): x is [string, string] => Array.isArray(x) && typeof x[0] === "string" && typeof x[1] === "string";
 const isRecent = (x: unknown): x is Recent => Array.isArray(x) && typeof x[0] === "string" && /^https?:\/\//i.test(x[0]) && typeof x[1] === "string" && typeof x[2] === "string";
 const toPin = (x: [string, string]): Pin => [x[0], x[1]];
-const toRecent = (x: Recent): Recent => [x[0], x[1], x[2]];
+const toRecent = (x: Recent): Recent => [x[0], x[1], x[2], typeof x[3] === "number" && x[3] > 0 ? Math.floor(x[3]) : 1];
 
 /** Pins from untrusted JSON (storage or an imported file): only well-formed [url, name] entries survive. */
 export const parsePins = (x: unknown): Pin[] => (Array.isArray(x) ? x.filter((p) => isPair(p) && /^https?:\/\//i.test(p[0])).map(toPin) : []);
@@ -64,7 +64,7 @@ export function parsePrefs(raw: string | null): Prefs {
     if (o.icons !== undefined) p.icons = o.icons !== 0;
     if (o.detail !== undefined) p.detail = o.detail !== 0;
     if (o.theme === "light" || o.theme === "dark" || o.theme === "system") p.theme = o.theme;
-    if (Array.isArray(o.recents)) p.recents = o.recents.filter(isRecent).map(toRecent).slice(0, 8);
+    if (Array.isArray(o.recents)) p.recents = o.recents.filter(isRecent).map(toRecent).slice(0, 16);
     if (Array.isArray(o.engines)) {
       // drop keys that no longer exist (removed engines) and repeats, then append engines added since
       const kept: string[] = [...new Set<string>(o.engines.filter(isKnown))];
@@ -126,11 +126,21 @@ addEventListener("storage", (e: StorageEvent) => {
 export function addRecent(url: string, name: string, host: string): void {
   if (!url || !name) return;
   const i = prefs.recents.findIndex((r) => r[0] === url);
+  const count = i >= 0 ? (prefs.recents[i]![3] ?? 1) + 1 : 1;
   if (i >= 0) prefs.recents.splice(i, 1);
-  prefs.recents.unshift([url, name, host]);
-  if (prefs.recents.length > 8) prefs.recents.pop();
+  prefs.recents.unshift([url, name, host, count]);
+  if (prefs.recents.length > 16) prefs.recents.pop();
   save();
   emit("recents");
+}
+
+export function removeRecent(url: string): Recent | undefined {
+  const i = prefs.recents.findIndex((r) => r[0] === url);
+  if (i < 0) return undefined;
+  const [removed] = prefs.recents.splice(i, 1);
+  save();
+  emit("recents");
+  return removed;
 }
 
 export function clearRecents(): void {

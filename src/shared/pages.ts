@@ -8,7 +8,7 @@
  *   posts/*, other/* blog posts and contributing docs
  * When FMHY adds a page, add it here and to NAV, EMOJI and HUE below (test/nav.test.ts checks).
  */
-export const PAGES: readonly { k: string; n: string }[] = [
+export const PAGES: readonly { k: string; n: string; file?: string }[] = [
   { k: "privacy", n: "Adblocking / Privacy" },
   { k: "ai", n: "Artificial Intelligence" },
   { k: "mobile", n: "Android / iOS" },
@@ -32,6 +32,7 @@ export const PAGES: readonly { k: string; n: string }[] = [
   { k: "torrenting", n: "Torrenting" },
   { k: "video-tools", n: "Video Tools" },
   { k: "video", n: "Movies / TV / Anime" },
+  { k: "posts", n: "Monthly Updates (Dec 2026)", file: "posts/dec-2026" },
 ];
 
 export const NSFW_KEY = "nsfw";
@@ -49,7 +50,7 @@ export const fmtCount = (n: number) => n.toLocaleString("en-US");
 export const NAV: readonly { n: string; pages: readonly string[] }[] = [
   { n: "Wiki", pages: ["privacy", "ai", "video", "audio", "gaming", "reading", "downloading", "torrenting", "educational", "mobile", "linux-macos", "non-english", "misc"] },
   { n: "Tools", pages: ["system-tools", "file-tools", "internet-tools", "social-media-tools", "text-tools", "gaming-tools", "image-tools", "video-tools", "developer-tools"] },
-  { n: "More", pages: ["storage"] },
+  { n: "More", pages: ["storage", "posts"] },
 ];
 
 /**
@@ -62,7 +63,7 @@ export const EMOJI: Readonly<Record<string, string>> = {
   mobile: "mobile-phone", "linux-macos": "penguin", "non-english": "globe-showing-asia-australia", misc: "file-folder",
   "system-tools": "laptop", "file-tools": "card-file-box", "internet-tools": "paperclip",
   "social-media-tools": "left-speech-bubble", "text-tools": "memo", "gaming-tools": "alien-monster",
-  "image-tools": "camera", "video-tools": "videocassette", "developer-tools": "man-technologist", storage: "package",
+  "image-tools": "camera", "video-tools": "videocassette", "developer-tools": "man-technologist", storage: "package", posts: "newspaper",
   [NSFW_KEY]: "no-one-under-eighteen",
   star: "star", top: "glowing-star", index: "globe-with-meridians",
 };
@@ -72,5 +73,5 @@ export const HUE: Readonly<Record<string, number>> = {
   privacy: 20, ai: 205, video: 250, audio: 230, gaming: 300, reading: 140, downloading: 265, torrenting: 220,
   educational: 355, mobile: 280, "linux-macos": 75, "non-english": 165, misc: 95, "system-tools": 215,
   "file-tools": 45, "internet-tools": 190, "social-media-tools": 240, "text-tools": 60, "gaming-tools": 315,
-  "image-tools": 330, "video-tools": 10, "developer-tools": 150, storage: 55, [NSFW_KEY]: 0,
+  "image-tools": 330, "video-tools": 10, "developer-tools": 150, storage: 55, posts: 180, [NSFW_KEY]: 0,
 };

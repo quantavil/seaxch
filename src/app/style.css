@@ -146,14 +146,19 @@ a.crumb:hover .pg,a.crumb.on .path{color:var(--a)}
 
 /* home: the box, your sites, what you opened lately, every category */
 #home{max-width:68rem;margin:0 auto;padding:2rem 2rem 1rem}
-.shelf{display:grid;grid-template-columns:2.75rem minmax(0,1fr) 2.75rem;align-items:start}
-.shelf .sh{grid-area:1/3;margin-top:.6rem}
-.sr-only,.shelf h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.pins{grid-area:1/2;display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem 0}
+.shelf{max-width:44rem;margin:0 auto}
+.shelf .sh{display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem;padding:0 .25rem}
+.shelf .sh h2{font-size:.8125rem;font-weight:600;color:var(--mut)}
+.sh-acts{display:flex;align-items:center;gap:.25rem}
+.shelf .sh .icon-act{width:2rem;height:2rem}
+#clr-recents{display:none}
+.shelf:has(.pins.edit) #clr-recents:not([hidden]){display:grid}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.pins{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}
 .pin-wrap{position:relative}
-.pin{position:relative;display:flex;flex-direction:column;align-items:center;gap:.6rem;width:5.25rem;padding:.6rem .125rem;border-radius:12px;color:var(--tx);text-align:center}
+.pin{position:relative;display:flex;flex-direction:column;align-items:center;gap:.5rem;width:5.75rem;height:100%;padding:.5rem .25rem;border-radius:12px;color:var(--tx);text-align:center}
 .pin:hover{background:var(--hi)}
-.pin .lb{max-width:100%;font-size:.8125rem;line-height:1.125rem;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.pin .lb{max-width:100%;font-size:.8125rem;line-height:1.125rem;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
 /* icon plate: the letter is always there; a site's own icon lies over it on a light square once it loads */
 .plate{--ico:2.75rem;position:relative;flex:none;display:grid;place-items:center;width:var(--ico);height:var(--ico);border-radius:12px;background:var(--hi);overflow:hidden}
 .mono{font-weight:700;font-size:calc(var(--ico)*.4);line-height:1}
@@ -164,17 +169,12 @@ a.crumb:hover .pg,a.crumb.on .path{color:var(--a)}
 .add .plate::before,.add .plate::after{content:"";position:absolute;width:34%;height:2px;border-radius:2px;background:currentColor}
 .add .plate::after{rotate:90deg}
 .add .plate,.add .lb{color:var(--mut)}
-.rm{display:none;position:absolute;top:.15rem;right:.9rem;z-index:2;width:1.4rem;height:1.4rem;border:2px solid var(--bg);border-radius:50%;background:var(--tx);color:var(--bg);font-size:.875rem;line-height:1;place-items:center}
+.rm{display:none;position:absolute;top:.15rem;right:calc(50% - 1.375rem - .45rem);z-index:2;width:1.4rem;height:1.4rem;border:2px solid var(--bg);border-radius:50%;background:var(--tx);color:var(--bg);font-size:.875rem;line-height:1;place-items:center}
 .rm::after{content:"";position:absolute;inset:-.675rem}
 .pins.edit .rm{display:grid}
-.pins.edit .pin:not(.add){cursor:grab;background:var(--hi)}
+.pins.edit .pin:not(.add){cursor:grab;background:var(--hi);box-shadow:inset 0 0 0 1px var(--line)}
+.pins.edit .pin-wrap.visited .pin{cursor:default;background:var(--soft);box-shadow:none}
 .pins.edit .add{opacity:.4;pointer-events:none}
-.recent{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.25rem 1rem;margin-top:1.25rem;font-size:.875rem}
-.recent h2{font-size:.875rem;font-weight:400;color:var(--mut)}
-.recent-links{display:flex;flex-wrap:wrap;justify-content:center;gap:.25rem 1rem;min-width:0}
-.recent-link{max-width:12rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.recent-link:hover{text-decoration:underline;text-underline-offset:3px}
-.recent .icon-act{width:2rem;height:2rem}
 .cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(18rem,100%),1fr));gap:.25rem 1rem;margin-top:3rem;padding-top:2rem;border-top:1px solid var(--line)}
 .cat{display:grid;grid-template-columns:1.75rem minmax(0,1fr);column-gap:.875rem;align-content:start;padding:.75rem;border-radius:12px;color:var(--tx)}
 .cat:hover{background:var(--soft)}
@@ -306,15 +306,10 @@ input.switch:checked::after{left:calc(100% - 1.2rem);background:var(--a-ink)}
 .keys{display:none}
 #st{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #home{padding:1rem .75rem}
-.shelf{grid-template-columns:minmax(0,1fr)}
-.pins{grid-area:1/1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-.shelf .sh{grid-area:2/1;justify-self:end;margin:0}
-.pin{width:auto;padding-inline:0}
+.shelf{max-width:none}
+.pins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
+.pin{width:auto;padding:.5rem .25rem}
 .pin .lb{font-size:.75rem}
-.rm{right:.1rem}
-.recent{justify-content:flex-start;flex-wrap:nowrap}
-.recent-links{flex:1;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;mask-image:linear-gradient(90deg,#000 calc(100% - 1.5rem),transparent)}
-.recent-link{flex:none}
 .cats{margin-top:1.5rem;padding-top:1rem}
 .body{padding-bottom:4rem}
 .doc h1{font-size:1.5rem}
@@ -324,12 +319,12 @@ input.switch:checked::after{left:calc(100% - 1.2rem);background:var(--a-ink)}
 
 /* touch: 44px targets */
 @media(pointer:coarse),(hover:none){
-.icon-act,.icon-btn,.recent .icon-act,.engine-drag-handle,#clr,#lnk{width:2.75rem;height:2.75rem}
+.icon-act,.icon-btn,.shelf .sh .icon-act,.engine-drag-handle,#clr,#lnk{width:2.75rem;height:2.75rem}
 .btn,.fchip,.dock-chip{min-height:2.75rem}
 .brand{height:2.75rem;min-width:2.75rem}
 .pager button{width:2.75rem;height:2.75rem}
 .side a{min-height:2.75rem}
-.toc-l a,.recent-link{line-height:2.75rem}
+.toc-l a{line-height:2.75rem}
 .panel-foot{border:0;padding:0;height:0;overflow:hidden}
 .keys{display:none}
 #st{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

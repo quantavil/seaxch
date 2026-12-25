@@ -203,15 +203,15 @@ try {
   await pg.goto(`${BASE}#`);
 
   // your own sites win Enter
-  await pg.fill("#q", "you");
+  await pg.fill("#q", "qua");
   await pg.waitForTimeout(300);
-  check("yours: the shelf site is selected", /YouTube/.test(await pg.innerText("#list .ln.on")) && /Enter opens YouTube/.test(await pg.innerText("#st")));
+  check("yours: the shelf site is selected", /Quantavil/.test(await pg.innerText("#list .ln.on")) && /Enter opens Quantavil/.test(await pg.innerText("#st")));
   await pg.keyboard.press("Enter");
-  check("yours: Enter opens it", (await opened()).at(-1) === "https://www.youtube.com/", await opened());
+  check("yours: Enter opens it", (await opened()).at(-1) === "https://quantavil.pages.dev/", await opened());
   await pg.fill("#q", "");
-  await pg.fill("#q", "wiki");
+  await pg.fill("#q", "quant");
   await pg.keyboard.press("Enter"); // before the debounce has run
-  check("yours: Enter right after typing still goes to the site", (await opened()).at(-1) === "https://www.wikipedia.org/", await opened());
+  check("yours: Enter right after typing still goes to the site", (await opened()).at(-1) === "https://quantavil.pages.dev/", await opened());
   await pg.fill("#q", "");
   await pg.waitForTimeout(200);
 
@@ -241,8 +241,8 @@ try {
   await pick.click();
   await pg.waitForTimeout(300);
   await pg.goto(BASE);
-  await pg.waitForSelector("#recents-list .recent-link");
-  check("home: a link opened from a page lands in Recent", (await pg.innerText("#recents-list")).includes(picked), await pg.innerText("#recents-list"));
+  await pg.waitForSelector("#pins .pin-wrap.visited .pin");
+  check("home: a link opened from a page lands in Recent", (await pg.innerText("#pins")).includes(picked), await pg.innerText("#pins"));
   await pg.unroute("**/*");
   for (const p of pg.context().pages()) if (p !== pg) await p.close();
 
@@ -258,7 +258,7 @@ try {
   check("section: home scroll position is restored", Math.abs((await pg.evaluate(() => scrollY)) - 120) < 4, await pg.evaluate(() => scrollY));
 
   // pinning
-  const tiles = () => pg.locator("#pins a.pin").count();
+  const tiles = () => pg.locator("#pins .pin-wrap:not(.visited) a.pin").count();
   const starters = await tiles();
   await pg.click("#pins .add");
   await pg.locator(".bm input").first().fill("ublockorigin.com");
@@ -266,11 +266,11 @@ try {
   await pg.click(".bm-save");
   check("pin: added after the starter sites, which stay", (await tiles()) === starters + 1);
   await pg.reload();
-  await pg.waitForSelector("#pins a.pin");
-  const mine = pg.locator("#pins a.pin").last();
+  await pg.waitForSelector("#pins .pin-wrap:not(.visited) a.pin");
+  const mine = pg.locator("#pins .pin-wrap:not(.visited) a.pin").last();
   check("pin: survives reload", /^ublock/i.test(await mine.locator(".lb").innerText()));
   await pg.click("#edit");
-  await pg.locator("#pins .rm").last().click();
+  await pg.locator("#pins .pin-wrap:not(.visited) .rm").last().click();
   check("pin: removable in edit mode", (await tiles()) === starters);
   await pg.click("#edit");
 

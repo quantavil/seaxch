@@ -59,17 +59,21 @@ export function reorderPins(urls: string[]): void {
   save();
 }
 
-function tile(url: string, name: string): HTMLElement {
-  const wrap = el("div", "pin-wrap");
-  wrap.dataset.u = wrap.dataset.key = url;
+function tile(url: string, name: string, visited = false, host = ""): HTMLElement {
+  const wrap = el("div", visited ? "pin-wrap visited" : "pin-wrap");
+  wrap.dataset.u = url;
+  if (!visited) wrap.dataset.key = url;
   const a = anchor(url, "pin");
-  a.dataset.u = a.dataset.key = url;
+  a.dataset.u = url;
+  if (!visited) a.dataset.key = url;
+  if (host) a.title = host;
   a.draggable = false; // reordering is the app's own drag, not the browser's link drag
   a.append(plate(url, name), el("span", "lb", name));
   const rm = el("button", "rm", "\u00d7");
   rm.type = "button";
   rm.dataset.u = url;
-  rm.setAttribute("aria-label", "Remove " + name);
+  if (visited) rm.dataset.visited = "1";
+  rm.setAttribute("aria-label", (visited ? "Dismiss " : "Remove ") + name);
   wrap.append(a, rm);
   return wrap;
 }
@@ -82,18 +86,23 @@ function addTile(): HTMLButtonElement {
   return b;
 }
 
-/** The shelf keeps the order you gave it: a tile that moves under your thumb is worse than one a little further away. */
-export function renderPins(box: HTMLElement): void {
+/**
+ * Single unified shelf: pinned bookmarks first (user's exact order), most-visited sites next (never
+ * jumping under your thumb while unvisited), then the dashed Add tile always last.
+ */
+export function renderPins(box: HTMLElement, visited: readonly { u: string; n: string; h: string }[] = []): void {
   box.textContent = "";
   const sec = document.getElementById("pins-sec");
   const edit = document.getElementById("edit");
   const list = shelf();
   if (sec) sec.hidden = false;
-  if (edit) edit.hidden = !list.length;
-  if (!list.length) {
+  const hasAny = list.length > 0 || visited.length > 0;
+  if (edit) edit.hidden = !hasAny;
+  if (!hasAny) {
     box.classList.remove("edit");
     edit?.setAttribute("aria-pressed", "false");
   }
   list.forEach((p) => box.append(tile(p[0], p[1])));
+  visited.forEach((v) => box.append(tile(v.u, v.n, true, v.h)));
   box.append(addTile());
 }

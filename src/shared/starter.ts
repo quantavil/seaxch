@@ -5,16 +5,7 @@
  * first changes the shelf, and then they become ordinary pins (see pins.ts).
  */
 export const STARTER: readonly { n: string; u: string }[] = [
-  { n: "ChatGPT", u: "https://chatgpt.com/" },
-  { n: "GitHub", u: "https://github.com/" },
-  { n: "Wikipedia", u: "https://www.wikipedia.org/" },
-  { n: "YouTube", u: "https://www.youtube.com/" },
-  { n: "Reddit", u: "https://www.reddit.com/" },
-  { n: "MyAnimeList", u: "https://myanimelist.net/" },
-  { n: "1337x", u: "https://1337x.to/" },
-  { n: "Anna’s Archive", u: "https://annas-archive.gl/" },
-  { n: "Photopea", u: "https://www.photopea.com/" },
-  { n: "Stack Overflow", u: "https://stackoverflow.com/" },
+  { n: "Quantavil", u: "https://quantavil.pages.dev/" },
 ];
 
 /** Initial for a monogram tile: first letter/digit of the name, uppercased. */

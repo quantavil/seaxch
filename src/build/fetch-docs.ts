@@ -13,7 +13,7 @@ export async function fetchDocs(dir = DOCS_DIR, log = console.log): Promise<void
     Array.from({ length: 6 }, async () => {
       for (let p = queue.shift(); p; p = queue.shift()) {
         try {
-          const res = await fetch(RAW_BASE + p.k + ".md", {
+          const res = await fetch(RAW_BASE + (p.file ?? p.k) + ".md", {
             headers: { "User-Agent": UA },
             signal: AbortSignal.timeout(30_000),
           });

@@ -27,7 +27,7 @@ export type Deps = {
   seed: Seed;
   fetchPage: (key: string) => Promise<Fetched>;
   now: () => number;
-  pages?: readonly { k: string; n: string }[];
+  pages?: readonly { k: string; n: string; file?: string }[];
   /** ignore the 24h throttle (tests, manual refresh) */
   force?: boolean;
 };
@@ -136,7 +136,8 @@ export async function maybeUpdate(kv: KV, seed: Seed): Promise<Result | null> {
       seed,
       now: Date.now,
       fetchPage: async (k) => {
-        const res = await fetch(RAW_BASE + k + ".md", {
+        const p = PAGES.find((x) => x.k === k);
+        const res = await fetch(RAW_BASE + (p?.file ?? k) + ".md", {
           cache: "no-cache",
           credentials: "omit",
           referrerPolicy: "no-referrer",

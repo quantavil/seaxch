@@ -6,9 +6,9 @@
 import { engineOf, engineUrl } from "../shared/engines";
 import { syncDock } from "./dock";
 import { $, applyTheme, emit, idle, on } from "./dom";
-import { anchor, bareHost, openUrl } from "./nav";
+import { bareHost, openUrl } from "./nav";
 import { isPinned, renderPins, shelf, togglePin } from "./pins";
-import { addRecent, clearRecents, prefs } from "./store";
+import { addRecent, clearRecents, prefs, removeRecent } from "./store";
 import { showToast } from "./toast";
 
 const q = $<HTMLInputElement>("q");
@@ -18,24 +18,20 @@ applyTheme(prefs.theme);
 renderPins(pins);
 syncDock();
 
-/** Recent: main links opened from anywhere that are not already on the shelf. Painted without the dataset. */
-function renderRecents() {
-  const box = $("recents-list");
-  box.textContent = "";
-  const items = prefs.recents.filter((r) => !isPinned(r[0])).slice(0, 6);
-  $("recents-sec").hidden = !items.length;
-  for (const [u, n, h] of items) {
-    const a = anchor(u, "recent-link", n);
-    a.title = h;
-    box.append(a);
-  }
-}
+const visitedSites = () =>
+  prefs.recents
+    .filter((r) => !isPinned(r[0]))
+    .sort((a, b) => (b[3] ?? 1) - (a[3] ?? 1))
+    .slice(0, 8)
+    .map(([u, n, h]) => ({ u, n, h }));
+
 const renderHome = () => {
-  renderPins(pins);
-  renderRecents();
+  const visited = visitedSites();
+  renderPins(pins, visited);
+  $("clr-recents").hidden = !visited.length;
 };
-renderRecents();
-on("recents", renderRecents);
+renderHome();
+on("recents", renderHome);
 on("pins", renderHome);
 $("clr-recents").addEventListener("click", clearRecents);
 
@@ -45,6 +41,15 @@ pins.addEventListener("click", (e) => {
   if (rm) {
     e.preventDefault();
     const u = rm.dataset.u!;
+    if (rm.dataset.visited === "1") {
+      const removed = removeRecent(u);
+      if (removed) {
+        showToast(`Dismissed ${removed[1] || "link"}`, () => {
+          addRecent(removed[0], removed[1], removed[2]);
+        });
+      }
+      return;
+    }
     const n = shelf().find((x) => x[0] === u)?.[1] ?? "";
     const flip = () => {
       togglePin(u, n);
