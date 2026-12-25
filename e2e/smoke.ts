@@ -186,8 +186,8 @@ try {
   await pg.waitForSelector("#view .doc ul");
   await pg.waitForTimeout(300);
   check("page: a page opened directly leaves the keys to scrolling", (await pg.evaluate(() => document.activeElement?.id)) !== "q");
-  const counts = await pg.evaluate(() => ({ lines: document.querySelectorAll("#view .doc .ln").length, lede: document.querySelector("#view .lede")!.textContent! }));
-  check("page: every link is on the page, none folded away", counts.lines > 500 && counts.lede.startsWith(counts.lines.toLocaleString("en-US")), counts);
+  const linesCount = await pg.evaluate(() => document.querySelectorAll("#view .doc .ln").length);
+  check("page: every link is on the page, none folded away", linesCount > 500, linesCount);
   check("page: the current category is marked in the pane", /Movies/.test(await pg.locator("#view .side [aria-current]").innerText()));
   const entry = pg.locator("#view .toc-l a").nth(5);
   await entry.click();

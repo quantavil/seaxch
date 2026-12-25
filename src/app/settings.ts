@@ -188,7 +188,7 @@ on("prefs", () => {
 // ---------- the page ----------
 export function renderSettingsPage(container: HTMLElement): void {
   const head = el("div", "settings-head");
-  head.append(el("h1", "", "Settings"), el("p", "settings-page-sub", "Stored in this browser only."));
+  head.append(el("h1", "", "Settings"));
 
   const behaviour: HTMLElement[] = [
     row(

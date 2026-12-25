@@ -77,9 +77,9 @@ export function renderHtml(t: TemplateInput): string {
 <div class="fchips" id="fchips" role="group" aria-label="Filter results by category"></div>
 <div class="results" id="results"><p id="empty" hidden></p><div id="list" role="listbox" aria-label="Search results" hidden></div><div id="more" hidden><button id="moreb" type="button" class="btn">Show more</button></div></div>
 <div class="panel-foot"><div class="keys"><span><kbd>↑</kbd><kbd>↓</kbd> to navigate</span><span><kbd>←</kbd><kbd>→</kbd> to cycle matches</span><span><kbd>esc</kbd> to close</span></div><p id="st" aria-live="polite"></p></div>
-</div></div><a href="#settings" id="btn-settings" class="icon-btn" aria-label="Settings">${gearSvg(20)}</a></header><main>
+</div></div><div class="top-acts"><button id="clr-recents" type="button" class="icon-btn" aria-label="Clear visited sites" title="Clear visited sites" hidden>${trashSvg(18)}</button><button id="edit" type="button" class="icon-btn" aria-label="Edit your sites" title="Edit, remove or drag to reorder" aria-pressed="false"><span class="i-edit">${pencilSvg(18)}</span><span class="i-done">${checkSvg(18)}</span></button><a href="#settings" id="btn-settings" class="icon-btn" aria-label="Settings">${gearSvg(20)}</a></div></header><main>
 <section id="home">
-<div id="pins-sec" class="shelf" hidden><div class="sh"><h2 class="sr-only">Your sites</h2><div class="sh-acts"><button id="clr-recents" type="button" class="icon-act" aria-label="Clear visited sites" title="Clear visited sites" hidden>${trashSvg(14)}</button><button id="edit" type="button" class="icon-act" aria-label="Edit your sites" title="Edit, remove or drag to reorder" aria-pressed="false"><span class="i-edit">${pencilSvg(16)}</span><span class="i-done">${checkSvg(16)}</span></button></div></div><div class="pins" id="pins"></div></div>
+<div id="pins-sec" class="shelf" hidden><h2 class="sr-only">Your sites</h2><div class="pins" id="pins"></div></div>
 <nav class="cats" id="cats" aria-label="Library">${grid}</nav>
 </section>
 <section id="view" hidden></section>

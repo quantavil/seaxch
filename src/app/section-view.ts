@@ -2,7 +2,7 @@
  * A page, laid out as FMHY lays it out: every category on the left, every link of this one in the middle,
  * "On this page" on the right. Nothing is folded away.
  */
-import { fmtCount as fmt, NAV, NSFW_KEY, PAGES, POSTS_KEY, POSTS_TITLE } from "../shared/pages";
+import { NAV, NSFW_KEY, PAGES, POSTS_KEY, POSTS_TITLE } from "../shared/pages";
 import type { PageData } from "../shared/types";
 import { visiblePages } from "./catalog";
 import { $, el } from "./dom";
@@ -103,7 +103,7 @@ function article(p: PageData): { doc: HTMLElement; toc: HTMLElement } {
     body.push(list);
   }
   toc.hidden = !outline.length;
-  doc.append(title, el("p", "lede", `${fmt(count)} links in ${sections} ${sections === 1 ? "section" : "sections"}`), ...body);
+  doc.append(title, ...body);
   return { doc, toc };
 }
 

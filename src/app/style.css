@@ -145,12 +145,15 @@ a.crumb:hover .pg,a.crumb.on .path{color:var(--a)}
 
 /* home: the box, your sites, what you opened lately, every category */
 #home{max-width:68rem;margin:0 auto;padding:2rem 2rem 1rem}
-.shelf{max-width:44rem;margin:0 auto}
-.shelf .sh{display:flex;align-items:center;justify-content:flex-end;margin-bottom:.25rem;padding:0 .25rem}
-.sh-acts{display:flex;align-items:center;gap:.25rem}
-.shelf .sh .icon-act{width:2rem;height:2rem}
+.top-acts{display:flex;align-items:center;gap:.25rem;justify-self:end;grid-column:-2/-1}
+.away #edit,.away #clr-recents,.q #edit,.q #clr-recents{display:none}
 #clr-recents{display:none}
-.shelf:has(.pins.edit) #clr-recents:not([hidden]){display:grid}
+body:not(.away):not(.q):has(.pins.edit) #clr-recents:not([hidden]){display:grid}
+#edit .i-done{display:none}
+#edit[aria-pressed="true"] .i-edit{display:none}
+#edit[aria-pressed="true"] .i-done{display:contents}
+#edit[aria-pressed="true"]{color:var(--a);background:var(--soft)}
+.shelf{max-width:44rem;margin:0 auto}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .pins{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}
 .pin-wrap{position:relative}
@@ -233,7 +236,6 @@ footer a{text-decoration:underline}
 /* settings */
 .settings-view{max-width:44rem;margin-inline:auto;padding:1.5rem 1.5rem 3rem;display:flex;flex-direction:column;gap:1.5rem}
 .settings-head h1{font-size:2rem;font-weight:600;letter-spacing:-.02em;color:var(--a)}
-.settings-page-sub{font-size:.8125rem;color:var(--mut)}
 .settings-page-grid{display:flex;flex-direction:column;gap:1.75rem}
 .settings-card{display:flex;flex-direction:column;gap:.5rem}
 .settings-card h3{font-size:1.0625rem;font-weight:600}
@@ -327,7 +329,7 @@ input.switch:checked::after{left:calc(100% - 1.2rem);background:var(--a-ink)}
 
 /* touch: 44px targets */
 @media(pointer:coarse),(hover:none){
-.icon-act,.icon-btn,.shelf .sh .icon-act,.engine-drag-handle,#clr,#lnk{width:2.75rem;height:2.75rem}
+.icon-act,.icon-btn,.engine-drag-handle,#clr,#lnk{width:2.75rem;height:2.75rem}
 .btn,.fchip,.dock-chip{min-height:2.75rem}
 .brand{height:2.75rem;min-width:2.75rem}
 .pager button{width:2.75rem;height:2.75rem}
