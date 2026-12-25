@@ -2,7 +2,7 @@
  * A page, laid out as FMHY lays it out: every category on the left, every link of this one in the middle,
  * "On this page" on the right. Nothing is folded away.
  */
-import { fmtCount as fmt, NAV, NSFW_KEY, PAGES } from "../shared/pages";
+import { fmtCount as fmt, NAV, NSFW_KEY, PAGES, POSTS_KEY, POSTS_TITLE } from "../shared/pages";
 import type { PageData } from "../shared/types";
 import { visiblePages } from "./catalog";
 import { $, el } from "./dom";
@@ -23,13 +23,16 @@ function sidebar(p: PageData): HTMLElement {
   const nav = el("nav", "side");
   nav.setAttribute("aria-label", "Categories");
   const names = new Map(PAGES.map((x) => [x.k, x.n]));
+  const hasPosts = visiblePages().some((x) => x.k === POSTS_KEY);
+  if (hasPosts) names.set(POSTS_KEY, POSTS_TITLE);
   // the adult page has a place here only once it is switched on
   const adult = visiblePages().find((x) => x.nsfw);
   if (adult) names.set(NSFW_KEY, adult.n);
   for (const g of NAV) {
     const box = el("div", "grp");
     box.append(el("h2", "", g.n));
-    for (const k of g.n === "More" && adult ? [...g.pages, NSFW_KEY] : g.pages) {
+    const list = g.n === "More" ? [...g.pages, ...(hasPosts ? [POSTS_KEY] : []), ...(adult ? [NSFW_KEY] : [])] : g.pages;
+    for (const k of list) {
       const a = el("a");
       a.href = `#${k}`;
       if (k === p.k) a.setAttribute("aria-current", "page");

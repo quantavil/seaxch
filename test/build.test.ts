@@ -44,7 +44,7 @@ describe("build output", () => {
     const f = (await readdir(out)).find((n) => n.startsWith("seed."))!;
     const seed = JSON.parse(await read(f)) as Seed;
     expect(seed.v).toBe(SCHEMA);
-    expect(seed.p.map((p) => p.k)).toEqual(PAGES.map((p) => p.k));
+    expect(seed.p.map((p) => p.k).filter((k) => k !== "posts")).toEqual(PAGES.map((p) => p.k));
     expect(JSON.stringify(seed)).not.toContain("adult.example");
     const nf = (await readdir(out)).find((n) => n.startsWith("nsfw."))!;
     expect(await read(nf)).toContain("adult.example");

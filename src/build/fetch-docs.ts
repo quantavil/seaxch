@@ -35,7 +35,7 @@ export async function fetchDocs(dir = DOCS_DIR, log = console.log): Promise<void
     Array.from({ length: 3 }, async () => {
       for (let p = queue.shift(); p; p = queue.shift()) {
         try {
-          await Bun.write(`${dir}/${p.k}.md`, await fetchWithRetry(RAW_BASE + (p.file ?? p.k) + ".md"));
+          await Bun.write(`${dir}/${p.k}.md`, await fetchWithRetry(RAW_BASE + p.k + ".md"));
         } catch (e) {
           failed++;
           log(`  ! ${p.k}: ${(e as Error).message}`);

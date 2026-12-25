@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { PAGES, NAV, NSFW_KEY, NSFW_TITLE } from "../shared/pages";
+import { PAGES, NAV, NSFW_KEY, NSFW_TITLE, POSTS_KEY, POSTS_TITLE } from "../shared/pages";
 import { FAVICON_HOST } from "../shared/favicon";
 import { FAVICON_SVG, checkSvg, closeSvg, linkSvg, pencilSvg, trashSvg, markSvg, searchSvg, gearSvg, chipInner } from "../shared/svg";
 import { ENGINES } from "../shared/engines";
@@ -9,6 +9,7 @@ export type TemplateInput = {
   mainJs: string;
   counts: Record<string, number>;
   hasNsfw: boolean;
+  postsSubs?: string[] | null;
   font: string;
   emoji: string;
   /** home grid, in order: a page and the names of its first sections */
@@ -27,8 +28,9 @@ export function renderHtml(t: TemplateInput): string {
   const card = (k: string, name: string, subs: string, extra = "") =>
     `<a class="cat${extra}" id="t-${k}" data-page="${k}" href="#${k}">${icon(k)}<b>${esc(name)}</b><span>${subs}</span></a>`;
   // NSFW is opt-in but never invisible: when the build ships it, its card is always listed ("Off" until one tap turns it on)
+  const posts = t.postsSubs ? card(POSTS_KEY, POSTS_TITLE, esc(t.postsSubs.join(", "))) : "";
   const nsfw = t.hasNsfw ? card(NSFW_KEY, NSFW_TITLE, "<i>Off</i>", " off") : "";
-  const grid = t.grid.map((g) => card(g.k, pageName[g.k]!, esc(g.subs.join(", ")))).join("") + nsfw;
+  const grid = t.grid.map((g) => card(g.k, pageName[g.k]!, esc(g.subs.join(", ")))).join("") + posts + nsfw;
   if (t.grid.length !== NAV.flatMap((g) => g.pages).length) throw new Error("home grid does not list every page");
   const searchLabel = "Search";
 

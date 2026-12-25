@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { EMOJI, HUE, NAV, NSFW_KEY, PAGES } from "../src/shared/pages";
+import { EMOJI, HUE, NAV, NSFW_KEY, PAGES, POSTS_KEY } from "../src/shared/pages";
 import { monogram, STARTER } from "../src/shared/starter";
 import { renderSprite } from "../src/build/sprite";
 
@@ -10,10 +10,10 @@ describe("navigation", () => {
   });
   test("every page and NSFW has an icon, and the sprite holds them all", () => {
     const svg = renderSprite(EMOJI);
-    for (const id of [...PAGES.map((p) => p.k), NSFW_KEY, "star", "top", "index"]) expect(svg).toContain(`<view id="${id}"`);
+    for (const id of [...PAGES.map((p) => p.k), POSTS_KEY, NSFW_KEY, "star", "top", "index"]) expect(svg).toContain(`<view id="${id}"`);
   });
   test("every page and NSFW has a colour", () => {
-    expect(Object.keys(HUE).sort()).toEqual([...PAGES.map((p) => p.k), NSFW_KEY].sort());
+    expect(Object.keys(HUE).sort()).toEqual([...PAGES.map((p) => p.k), POSTS_KEY, NSFW_KEY].sort());
   });
   test("starter links are well formed", () => {
     for (const s of STARTER) expect(() => new URL(s.u)).not.toThrow();

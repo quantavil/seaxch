@@ -19,6 +19,7 @@ import { fetchText, GATEWAY_SOURCE, parseGatewayMap } from "./src/build/gateways
 import { renderIcon } from "./src/build/icons";
 import { EMOJI_LICENSE, renderSprite } from "./src/build/sprite";
 import { fetchNsfwMarkdown } from "./src/build/nsfw";
+import { buildPostsPage, fetchPosts, type PostMeta } from "./src/build/posts";
 import { applyGateways, type GatewayMap } from "./src/shared/gateways";
 import { EMOJI, HUE, NAV, NSFW_KEY, NSFW_TITLE, PAGES } from "./src/shared/pages";
 import { parsePage } from "./src/shared/parse";
@@ -96,7 +97,24 @@ async function loadNsfw(): Promise<PageData | null> {
   return r.page;
 }
 
-const [gw, nsfw] = await Promise.all([loadGateways(), loadNsfw()]);
+async function loadPosts(): Promise<PageData | null> {
+  const file = `${GOOD}/posts.json`;
+  let list: PostMeta[] | null = null;
+  if (!a.offline) {
+    try {
+      list = await fetchPosts();
+      await Bun.write(file, JSON.stringify(list));
+    } catch (e) {
+      warn(`posts fetch failed (${(e as Error).message})`);
+    }
+  }
+  if (list === null && existsSync(file)) { log("  using last good posts snapshot"); list = await Bun.file(file).json(); }
+  if (!list?.length) { warn("Posts not included in this build"); return null; }
+  return buildPostsPage(list);
+}
+
+const [gw, nsfw, posts] = await Promise.all([loadGateways(), loadNsfw(), loadPosts()]);
+if (posts) pages.push(posts);
 let resolved = 0;
 for (const p of pages) resolved += applyGateways(p, gw);
 if (nsfw) resolved += applyGateways(nsfw, gw);
@@ -158,7 +176,7 @@ const grid = NAV.flatMap((g) => g.pages).map((k) => {
   if (!page) throw new Error(`NAV references missing page "${k}"`);
   return { k, subs: page.s.slice(0, 3).map((s) => s.n.split(" / ")[0]!) };
 });
-const html = renderHtml({ css, mainJs: main.name, counts, grid, emoji: emojiName, font: fontName, hasNsfw: !!nsfw });
+const html = renderHtml({ css, mainJs: main.name, counts, grid, emoji: emojiName, font: fontName, hasNsfw: !!nsfw, postsSubs: posts ? posts.s.slice(0, 3).map((s) => s.n) : null });
 
 const files: Record<string, string | Uint8Array> = {
   "index.html": html,
