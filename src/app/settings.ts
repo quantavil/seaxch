@@ -2,7 +2,7 @@
 import { ENGINES, SUGGESTERS } from "../shared/engines";
 import { dragHandleSvg, engineSvg } from "../shared/svg";
 import { setEngineOrder, syncDock } from "./dock";
-import { $, applyTheme, el, emit } from "./dom";
+import { $, applyTheme, copyText, el, emit, on } from "./dom";
 import { renderPins, shelf } from "./pins";
 import { sortable } from "./sortable";
 import { clearRecents, parsePins, prefs, save, type Theme } from "./store";
@@ -32,6 +32,7 @@ function row(title: string, desc: string, ...controls: HTMLElement[]): HTMLDivEl
 function switchEl(label: string, checked: boolean, onChange: (on: boolean) => void): HTMLInputElement {
   const cb = el("input", "switch");
   cb.type = "checkbox";
+  cb.setAttribute("role", "switch");
   cb.checked = checked;
   cb.setAttribute("aria-label", label);
   cb.addEventListener("change", () => onChange(cb.checked));
@@ -127,7 +128,7 @@ function exportPins(): void {
   a.href = url;
   a.download = "seaxch-pins.json";
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast("Your sites were exported");
 }
 
@@ -160,9 +161,8 @@ function importPinsButton(): HTMLLabelElement {
 // ---------- home page ----------
 function copyRow(title: string, desc: string, value: string): HTMLDivElement {
   const r = row(title, desc, action("Copy", () => {
-    void navigator.clipboard.writeText(value).then(
-      () => showToast("Copied"),
-      () => showToast("Copying is blocked here: select the address and copy it"),
+    void copyText(value).then((ok) =>
+      showToast(ok ? "Copied" : "Copying is blocked here: select the address and copy it"),
     );
   }));
   r.querySelector(".setting-info")!.append(el("code", "url", value));
@@ -179,6 +179,11 @@ function homeCard(): HTMLElement {
     ),
   );
 }
+
+let nsfwSwitch: HTMLInputElement | undefined;
+on("prefs", () => {
+  if (nsfwSwitch) nsfwSwitch.checked = prefs.nsfw;
+});
 
 // ---------- the page ----------
 export function renderSettingsPage(container: HTMLElement): void {
@@ -206,14 +211,15 @@ export function renderSettingsPage(container: HTMLElement): void {
     }),
   ];
   // the build lists the NSFW row only when it ships the data
+  nsfwSwitch = undefined;
   if (document.getElementById("t-nsfw")) {
-    behaviour.push(
-      toggleRow("Show NSFW content", "Include adult directory", prefs.nsfw, (on) => {
-        prefs.nsfw = on;
-        save();
-        emit("prefs");
-      }),
-    );
+    const r = toggleRow("Show NSFW content", "Include adult directory", prefs.nsfw, (on) => {
+      prefs.nsfw = on;
+      save();
+      emit("prefs");
+    });
+    nsfwSwitch = r.querySelector<HTMLInputElement>("input.switch") ?? undefined;
+    behaviour.push(r);
   }
 
   const data = [

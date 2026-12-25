@@ -47,9 +47,17 @@ const total = (pages: Iterable<PageData>) => {
 
 async function pool<T>(items: readonly T[], size: number, fn: (x: T) => Promise<void>): Promise<void> {
   const q = [...items];
+  let aborted = false;
   await Promise.all(
     Array.from({ length: Math.min(size, q.length) }, async () => {
-      for (let x = q.shift(); x !== undefined; x = q.shift()) await fn(x);
+      for (let x = q.shift(); !aborted && x !== undefined; x = q.shift()) {
+        try {
+          await fn(x);
+        } catch (e) {
+          aborted = true;
+          throw e;
+        }
+      }
     }),
   );
 }

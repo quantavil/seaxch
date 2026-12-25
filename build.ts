@@ -13,7 +13,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import { fetchDocs } from "./scripts/fetch-docs";
+import { fetchDocs } from "./src/build/fetch-docs";
 import { renderHtml, manifest } from "./src/build/template";
 import { fetchText, GATEWAY_SOURCE, parseGatewayMap } from "./src/build/gateways";
 import { renderIcon } from "./src/build/icons";
@@ -58,7 +58,7 @@ for (const p of PAGES) {
   pages.push(r.page);
 }
 
-// ---------------------------------------------------------------- 2. Base64 gateways (non-fatal)
+// ---------------------------------------------------------------- 2. Base64 gateways & 3. NSFW (non-fatal, parallel)
 async function loadGateways(): Promise<GatewayMap> {
   const file = `${GOOD}/gateways.json`;
   if (!a.offline) {
@@ -74,12 +74,7 @@ async function loadGateways(): Promise<GatewayMap> {
   warn("no gateway map: Base64 gateway links stay as rentry links (they still work)");
   return {};
 }
-const gw = await loadGateways();
-let resolved = 0;
-for (const p of pages) resolved += applyGateways(p, gw);
-log(`Gateways: ${resolved} link(s) resolved`);
 
-// ---------------------------------------------------------------- 3. NSFW (non-fatal, optional)
 async function loadNsfw(): Promise<PageData | null> {
   if (a["no-nsfw"]) return null;
   const file = `${GOOD}/nsfw.md`;
@@ -98,10 +93,14 @@ async function loadNsfw(): Promise<PageData | null> {
   const r = parsePage(NSFW_KEY, NSFW_TITLE, md);
   if (unaccounted(r.stats) !== 0 || r.stats.entries === 0) { warn("NSFW parse failed its invariant; skipped"); return null; }
   r.page.nsfw = 1;
-  applyGateways(r.page, gw);
   return r.page;
 }
-const nsfw = await loadNsfw();
+
+const [gw, nsfw] = await Promise.all([loadGateways(), loadNsfw()]);
+let resolved = 0;
+for (const p of pages) resolved += applyGateways(p, gw);
+if (nsfw) resolved += applyGateways(nsfw, gw);
+log(`Gateways: ${resolved} link(s) resolved`);
 
 // ---------------------------------------------------------------- 4. data files (content-hashed)
 const t = Date.now();
@@ -139,7 +138,7 @@ const main = js.find((f) => f.entry)!;
 
 // css (minified by Bun's own CSS pipeline)
 const cssBuild = await Bun.build({ entrypoints: ["src/app/style.css"], minify: true });
-if (!cssBuild.success) throw new Error("css build failed");
+if (!cssBuild.success) { for (const l of cssBuild.logs) console.error(l); throw new Error("css build failed"); }
 // the one web font, self-hosted under a content hash; its licence ships beside it
 const fontDir = dirname(Bun.resolveSync("@fontsource-variable/inter/package.json", import.meta.dir));
 const fontBytes = new Uint8Array(await Bun.file(`${fontDir}/files/inter-latin-wght-normal.woff2`).arrayBuffer());
@@ -154,7 +153,11 @@ const unique = new Set<string>();
 for (const p of pages) for (const s of p.s) for (const e of [...s.e, ...s.b.flatMap((b) => b.e)]) unique.add(e[1].toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, ""));
 // the home grid names what is inside each page: its first three sections
 const byKey = new Map(pages.map((p) => [p.k, p]));
-const grid = NAV.flatMap((g) => g.pages).map((k) => ({ k, subs: byKey.get(k)!.s.slice(0, 3).map((s) => s.n.split(" / ")[0]!) }));
+const grid = NAV.flatMap((g) => g.pages).map((k) => {
+  const page = byKey.get(k);
+  if (!page) throw new Error(`NAV references missing page "${k}"`);
+  return { k, subs: page.s.slice(0, 3).map((s) => s.n.split(" / ")[0]!) };
+});
 const html = renderHtml({ css, mainJs: main.name, counts, grid, emoji: emojiName, font: fontName, hasNsfw: !!nsfw });
 
 const files: Record<string, string | Uint8Array> = {
@@ -187,9 +190,11 @@ files["sw.js"] = await swBuild.outputs[0]!.text();
 const immutable = [...js.map((f) => f.name), seedName, fontName, emojiName, ...(nsfw ? [nsfwName] : [])];
 // Hashed files get only the immutable rule: a catch-all `/*` would also match them and Cloudflare joins repeated headers
 const revalidate = ["/", "/index.html", "/sw.js", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
+const licenses = ["/emoji-LICENSE.txt", "/font-LICENSE.txt"];
 files["_headers"] =
   `/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n` +
   revalidate.map((n) => `${n}\n  Cache-Control: public, max-age=0, must-revalidate\n`).join("") +
+  licenses.map((n) => `${n}\n  Cache-Control: public, max-age=86400\n`).join("") +
   immutable.map((n) => `/${n}\n  Cache-Control: public, max-age=31536000, immutable\n`).join("");
 files[".nojekyll"] = "";
 

@@ -93,11 +93,14 @@ describe("pins unit tests", () => {
     togglePin("https://test.example/", "Test");
     renderPins(container as any);
     expect(container.children.length).toBe(STARTER.length + 2);
-    const pinAnchor = container.children[STARTER.length] as any;
+    const pinWrap = container.children[STARTER.length] as any;
+    expect(pinWrap.tag).toBe("div");
+    expect(pinWrap.className).toBe("pin-wrap");
+    const [pinAnchor, removeBtn] = pinWrap.children;
     expect(pinAnchor.tag).toBe("a");
     expect(pinAnchor.className).toBe("pin");
     expect(pinAnchor.href).toBe("https://test.example/");
-    const [plateEl, label, removeBtn] = pinAnchor.children;
+    const [plateEl, label] = pinAnchor.children;
     expect(plateEl.className).toBe("plate");
     expect(plateEl.children[0].className).toBe("mono");
     expect(plateEl.children[0].textContent).toBe("T");

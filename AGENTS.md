@@ -64,7 +64,7 @@ Tokens live at the top of `src/app/style.css`.
 - NSFW is opt-in but never invisible: the home grid lists it as "Off" when the build ships it; one tap turns it on and opens it; Settings turns it off
 - No keyboard-shortcuts button or dialog (the overlay's key hints are FMHY's footer, asked for), no "Start from a need" pills (the owner rejected both)
 - `main` uses `overflow-x:clip`, never `hidden` (hidden breaks `position:sticky`)
-- Phones (≤639px): search box docked at the bottom with `interactive-widget=resizes-content`; overlay is full screen with the box at the bottom; shelf 4 per row
+- Phones (≤639px): top-anchored mobile search — FMHY-style single-row sticky header on category pages, top bar on home, full-screen top-anchored search overlay with the box at the top and chips right below; shelf 4 per row
 - "On this page" stays a column down to 1100px, so a browser with a side tab bar keeps it: under 1440px the columns and gutters tighten first. Below that it is a right-aligned button in its own bar, opening a native popover (positioned by hand: Firefox lacks anchor positioning); below 960px the sidebar is gone and home is the way between categories
 - A popover owns Escape, and `route()` closes it so it never floats over the search
 - Both themes are one set of `light-dark()` tokens; Settings forces one through `color-scheme`. Layout sizes are `--head`, `--sub`, `--side-w`, `--toc-w`, `--gutter`

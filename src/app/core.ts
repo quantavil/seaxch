@@ -3,7 +3,7 @@ import type { Seed } from "../shared/types";
 import { loadSeed, mergePages, readStored } from "./data";
 import { bindNsfwTile, ensureNsfw, getIx, getTopicIx, setPages, syncNsfwTile, visiblePages } from "./catalog";
 import { setEngineOrder } from "./dock";
-import { $, on } from "./dom";
+import { $, copyText, emit, idle, on } from "./dom";
 import { idbKV } from "./kv";
 import { bareHost } from "./nav";
 import { renderPins, reorderPins } from "./pins";
@@ -61,7 +61,7 @@ function route(): void {
   settingsView.hidden = !showSettings;
   home.hidden = away;
   // nothing behind the overlay takes focus or clicks
-  for (const e of [home, view, settingsView]) e.inert = !!term;
+  for (const e of [home, view, settingsView, document.querySelector<HTMLElement>("footer")]) if (e) e.inert = !!term;
 
   // a toggle inside Settings re-routes; only a fresh arrival rebuilds the page, so focus and scroll survive
   if (showSettings && !settingsWasShown) {
@@ -101,26 +101,27 @@ function close(): void {
 
 // ---------- events ----------
 q.addEventListener("input", schedule);
-bindResultKeys(schedule, flush);
+bindResultKeys(close, flush);
 clr.addEventListener("click", () => {
   close();
   q.focus();
 });
 lnk.addEventListener("click", () => {
   const url = `${location.origin}${location.pathname}?q=${encodeURIComponent(q.value.trim())}`;
-  void navigator.clipboard.writeText(url).then(
-    () => showToast("Copied a link to this search"),
-    () => showToast("Copying is blocked in this browser"),
+  void copyText(url).then((ok) =>
+    showToast(ok ? "Copied a link to this search" : "Copying is blocked in this browser"),
   );
 });
 $("moreb").addEventListener("click", () => {
   growLimit();
-  route();
+  const term = q.value.trim();
+  if (term) showResults(term);
 });
 $("detail").addEventListener("click", () => {
   prefs.detail = !prefs.detail;
   save();
-  route();
+  const term = q.value.trim();
+  if (term) showResults(term);
 });
 // buttons in the overlay must not take the cursor out of the box
 $("panel").addEventListener("mousedown", (e) => {
@@ -167,7 +168,12 @@ document.addEventListener("click", (e) => {
 });
 
 on("prefs", async () => {
-  await ensureNsfw();
+  if (prefs.nsfw && !(await ensureNsfw())) {
+    prefs.nsfw = false;
+    save();
+    emit("prefs");
+    return;
+  }
   syncNsfwTile();
   route();
 });
@@ -179,15 +185,14 @@ on("open-settings", () => {
 });
 document.querySelector(".brand")!.addEventListener("click", () => {
   if (!q.value) return;
-  q.value = "";
-  schedule();
+  close();
 });
 
 // ---------- boot ----------
 async function boot(): Promise<void> {
   sortable($("dock-engines"), { item: ".dock-chip", axis: "x", onSort: setEngineOrder });
   // tiles drag only while the shelf is being edited
-  sortable($("pins"), { item: ".pins.edit a.pin", axis: "x", onSort: (urls) => { reorderPins(urls); renderPins($("pins")); } });
+  sortable($("pins"), { item: ".pins.edit .pin-wrap", axis: "x", onSort: (urls) => { reorderPins(urls); renderPins($("pins")); } });
   bindNsfwTile();
   let seed: Seed;
   try {
@@ -205,9 +210,8 @@ async function boot(): Promise<void> {
   ready = true;
   route();
 
-  const idle = window.requestIdleCallback?.bind(window) ?? ((f: () => void) => setTimeout(f, 2000));
-  idle(() => void (getIx(), getTopicIx()), { timeout: 2000 });
-  idle(() => void import("./updater").then((m) => m.maybeUpdate(kv, seed)), { timeout: 10_000 });
+  idle(() => void (getIx(), getTopicIx()), 2000);
+  idle(() => void import("./updater").then((m) => m.maybeUpdate(kv, seed)), 10_000);
 }
 
 void boot();

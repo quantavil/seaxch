@@ -14,7 +14,7 @@ type Topic = "recents" | "pins" | "prefs" | "open-settings";
 export const emit = (topic: Topic): boolean => document.dispatchEvent(new CustomEvent(`fh:${topic}`));
 export const on = (topic: Topic, fn: () => void): void => document.addEventListener(`fh:${topic}`, fn);
 
-export function applyTheme(theme: string): void {
+export const applyTheme = (theme: string): void => {
   const forced = theme === "light" || theme === "dark";
   if (forced) document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
@@ -23,4 +23,12 @@ export function applyTheme(theme: string): void {
     const own = m.dataset.scheme!;
     m.media = !forced ? `(prefers-color-scheme:${own})` : own === theme ? "all" : "not all";
   }
-}
+};
+
+export const idle = (fn: () => void, timeout = 300): void => {
+  if (window.requestIdleCallback) window.requestIdleCallback(fn, { timeout });
+  else setTimeout(fn, timeout);
+};
+
+export const copyText = (text: string): Promise<boolean> =>
+  navigator.clipboard.writeText(text).then(() => true, () => false);

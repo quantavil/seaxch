@@ -14,6 +14,7 @@ export function renderSprite(icons: Readonly<Record<string, string>>): string {
     const x = i * SIZE;
     return `<view id="${id}" viewBox="${x} 0 ${SIZE} ${SIZE}"/><svg x="${x}" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}">${icon.body}</svg>`;
   });
+  // Outer dimensions match a single icon tile; browsers resolve the #fragment against each <view> box.
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}">${parts.join("")}</svg>`;
 }
 

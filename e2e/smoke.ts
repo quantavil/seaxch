@@ -49,7 +49,7 @@ try {
     check(`${name}: search autofocus only with a mouse`, (focused === "q") === !touch, focused);
     const box = (await pg.locator(".bar").boundingBox())!;
     if (w < 640) {
-      check(`${name}: search bar docked at the bottom`, box.y + box.height > h - 8, box);
+      check(`${name}: search bar anchored at the top`, box.y >= 0 && box.y < 160, box);
       const lefts = await pg.evaluate(() => new Set([...document.querySelectorAll(".cat")].map((g) => Math.round(g.getBoundingClientRect().x))).size);
       check(`${name}: categories stack`, lefts === 1, lefts);
     } else {
@@ -63,8 +63,8 @@ try {
     await pg.waitForTimeout(400);
     check(`${name}: results shown`, (await pg.locator("#list .ln").count()) > 5);
     if (w < 640) {
-      const after = (await pg.locator(".bar").boundingBox())!;
-      check(`${name}: bar stays docked while searching`, Math.abs(after.y + after.height - (box.y + box.height)) < 8, after);
+      const field = (await pg.locator("#panel .field").boundingBox())!;
+      check(`${name}: overlay input stays at the top`, field.y >= 0 && field.y < 120, field);
     }
     check(`${name}: no overflow with results`, await noOverflow(pg));
     const panel = (await pg.locator("#panel").boundingBox())!;
@@ -318,7 +318,7 @@ try {
   await pg.locator('.engine-sort-item[data-key="g"] .engine-drag-handle').focus();
   await pg.keyboard.press("ArrowUp");
   check("settings: arrow keys on the grip reorder too", (await stored()).slice(0, 2).join() === "g,y", await stored());
-  check("settings: the grip keeps focus", await pg.evaluate(() => document.activeElement?.classList.contains("engine-drag-handle")));
+  check("settings: the grip keeps focus", await pg.evaluate(() => document.activeElement?.classList.contains("engine-drag-handle") ?? false));
 
   // the dock chips drag too, and a drag never counts as a click (no search opens)
   await pg.goto(`${BASE}#`);
@@ -392,7 +392,6 @@ try {
   const mp = await mctx.newPage();
   await mp.goto(BASE);
   await mp.waitForSelector("#cats .cat");
-  const before = (await mp.locator(".bar").boundingBox())!;
   await mp.locator("#q").tap();
   await mp.evaluate(() => {
     (window as any).__rebuilds = 0;
@@ -401,8 +400,8 @@ try {
   await mp.keyboard.type("anime", { delay: 10 });
   await mp.waitForSelector("#list .ln");
   check("phone: result list is rebuilt at most twice per query", (await mp.evaluate(() => (window as any).__rebuilds)) <= 2);
-  const afterBar = (await mp.locator(".bar").boundingBox())!;
-  check("phone: bar stays docked to the bottom", Math.abs(afterBar.y + afterBar.height - (before.y + before.height)) < 8, afterBar);
+  const afterField = (await mp.locator("#panel .field").boundingBox())!;
+  check("phone: overlay input stays at the top", afterField.y >= 0 && afterField.y < 120, afterField);
   check("phone: typing animates nothing", (await mp.evaluate(() => document.getAnimations().length)) === 0);
   await mp.locator("#clr").tap();
   await mp.waitForTimeout(200);

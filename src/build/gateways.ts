@@ -9,10 +9,11 @@ export function decodeBase64Destination(value: string): string | null {
   for (let i = 0; i < 3; i++) {
     const norm = candidate.replace(/-/g, "+").replace(/_/g, "/");
     if (!/^[A-Za-z0-9+/]*={0,2}$/.test(norm)) return null;
-    if (norm.replace(/=+$/, "").length % 4 === 1) return null;
+    const stripped = norm.replace(/=+$/, "");
+    if (stripped.length % 4 === 1) return null;
     let decoded: string;
     try {
-      const padded = norm + "=".repeat((4 - (norm.length % 4)) % 4);
+      const padded = stripped + "=".repeat((4 - (stripped.length % 4)) % 4);
       decoded = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(padded, "base64"));
     } catch {
       return null;
@@ -26,8 +27,8 @@ export function decodeBase64Destination(value: string): string | null {
 
 export function unescapeHtml(s: string): string {
   return s
-    .replace(/&#x([0-9a-f]+);/gi, (_m, h: string) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_m, d: string) => String.fromCodePoint(+d))
+    .replace(/&#x([0-9a-f]+);/gi, (m, h: string) => { const cp = parseInt(h, 16); return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m; })
+    .replace(/&#(\d+);/g, (m, d: string) => { const cp = +d; return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m; })
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')

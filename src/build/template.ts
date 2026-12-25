@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { PAGES, NAV, NSFW_KEY, NSFW_TITLE, fmtCount } from "../shared/pages";
 import { FAVICON_HOST } from "../shared/favicon";
-import { FAVICON_SVG, checkSvg, closeSvg, pencilSvg, trashSvg, markSvg, searchSvg, gearSvg, chipInner } from "../shared/svg";
+import { FAVICON_SVG, checkSvg, closeSvg, linkSvg, pencilSvg, trashSvg, markSvg, searchSvg, gearSvg, chipInner } from "../shared/svg";
 import { ENGINES } from "../shared/engines";
 
 export type TemplateInput = {
@@ -17,9 +17,8 @@ export type TemplateInput = {
 
 const sha256 = (s: string) => "sha256-" + createHash("sha256").update(s).digest("base64");
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const SEARCH_ICON = searchSvg(18);
-const linkIcon = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>`;
 const FAVICON = "data:image/svg+xml," + encodeURIComponent(FAVICON_SVG);
 
 export function renderHtml(t: TemplateInput): string {
@@ -70,15 +69,14 @@ export function renderHtml(t: TemplateInput): string {
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="font" type="font/woff2" href="${t.font}" crossorigin>
 <link rel="modulepreload" href="${t.mainJs}">
-<style>${t.css}</style></head><body><main>
-<header class="top"><a href="#" class="brand" aria-label="Seaxch home" title="Home"><span class="mk">${markSvg(16)}</span><span class="brand-text">Seaxch</span></a><div class="bar" id="bar" role="search"><div class="panel" id="panel">
-<div class="field">${SEARCH_ICON}<input id="q" type="search" placeholder="Search ${fmtCount(totalLinks)} links or the web" aria-label="${searchLabel}" role="combobox" aria-expanded="false" aria-controls="list" aria-autocomplete="list" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" dir="auto"><kbd class="slash" aria-hidden="true">/</kbd><button id="lnk" type="button" aria-label="Copy a link to this search" title="Copy a link to this search" hidden>${linkIcon}</button><button id="clr" type="button" aria-label="Clear search" hidden>${closeSvg(18)}</button></div>
+<style>${t.css}</style></head><body><header class="top"><a href="#" class="brand" aria-label="Seaxch home" title="Home"><span class="mk">${markSvg(16)}</span><span class="brand-text">Seaxch</span></a><div class="bar" id="bar" role="search"><div class="panel" id="panel">
+<div class="field">${SEARCH_ICON}<input id="q" type="search" placeholder="Search ${fmtCount(totalLinks)} links or the web" aria-label="${searchLabel}" role="combobox" aria-expanded="false" aria-controls="list" aria-autocomplete="list" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" dir="auto"><kbd class="slash" aria-hidden="true">/</kbd><button id="lnk" type="button" aria-label="Copy a link to this search" title="Copy a link to this search" hidden>${linkSvg(18)}</button><button id="clr" type="button" aria-label="Clear search" hidden>${closeSvg(18)}</button></div>
 <div class="dock-engine-row" id="dock-engines" role="group" aria-label="Search the web instead"><span class="dock-engine-label">Search the web</span>${chips}</div>
 <div class="meta"><p id="count"></p><button id="detail" type="button" class="btn" aria-pressed="true">Detailed view</button></div>
 <div class="fchips" id="fchips" role="group" aria-label="Filter results by category"></div>
 <div class="results" id="results"><p id="empty" hidden></p><div id="list" role="listbox" aria-label="Search results" hidden></div><div id="more" hidden><button id="moreb" type="button" class="btn">Show more</button></div></div>
-<div class="keys"><span><kbd>↑</kbd><kbd>↓</kbd> to navigate</span><span><kbd>←</kbd><kbd>→</kbd> to cycle matches</span><span><kbd>esc</kbd> to close</span><p id="st" aria-live="polite"></p></div>
-</div></div><a href="#settings" id="btn-settings" class="icon-btn" aria-label="Settings">${gearSvg(20)}</a></header>
+<div class="panel-foot"><div class="keys"><span><kbd>↑</kbd><kbd>↓</kbd> to navigate</span><span><kbd>←</kbd><kbd>→</kbd> to cycle matches</span><span><kbd>esc</kbd> to close</span></div><p id="st" aria-live="polite"></p></div>
+</div></div><a href="#settings" id="btn-settings" class="icon-btn" aria-label="Settings">${gearSvg(20)}</a></header><main>
 <section id="home">
 <div id="pins-sec" class="shelf" hidden><div class="sh"><h2>Your sites</h2><button id="edit" type="button" class="icon-act" aria-label="Edit your sites" title="Edit, remove or drag to reorder" aria-pressed="false"><span class="i-edit">${pencilSvg(16)}</span><span class="i-done">${checkSvg(16)}</span></button></div><div class="pins" id="pins"></div></div>
 <div id="recents-sec" class="recent" hidden><h2>Recent</h2><div class="recent-links" id="recents-list"></div><button id="clr-recents" type="button" class="icon-act" aria-label="Clear recent links" title="Clear recent links">${trashSvg(14)}</button></div>
@@ -86,9 +84,8 @@ export function renderHtml(t: TemplateInput): string {
 </section>
 <section id="view" hidden></section>
 <section id="settings-view" class="settings-view" hidden></section>
-<footer><div>Curated by <a href="https://fmhy.net" rel="noopener noreferrer">FMHY</a> · Synced <span id="sync">at build time</span></div></footer>
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-</main><script type="module" src="${t.mainJs}"></script></body></html>`;
+</main><footer><div>Curated by <a href="https://fmhy.net" rel="noopener noreferrer">FMHY</a> · Synced <span id="sync">at build time</span></div></footer>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div><script type="module" src="${t.mainJs}"></script></body></html>`;
 }
 
 export function manifest() {

@@ -72,7 +72,10 @@ sw.addEventListener("fetch", (e) => {
         hit ??
         fetch(req).then((res) => {
           // lazily fetched, content-hashed files (e.g. the NSFW list) are cached on first use
-          if (res.ok) { const copy = res.clone(); void caches.open(CACHE).then((c) => c.put(req, copy)); }
+          if (res.status === 200) {
+            const copy = res.clone();
+            void caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+          }
           return res;
         }),
     ),

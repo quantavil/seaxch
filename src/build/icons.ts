@@ -29,10 +29,6 @@ function encodePng(w: number, h: number, rgba: Uint8Array): Buffer {
 }
 
 const BG = [120, 179, 226], FG = [16, 24, 32];
-function roundRect(px: number, py: number, r: number) {
-  const qx = Math.abs(px - 0.5) - (0.5 - r), qy = Math.abs(py - 0.5) - (0.5 - r);
-  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
-}
 /** The brand lens (same geometry as `markSvg` in svg.ts, in 24-unit space): a squircle ring, a round-capped handle, a dot. */
 const sdBox = (x: number, y: number, cx: number, cy: number, h: number, r: number) => {
   const qx = Math.abs(x - cx) - (h - r), qy = Math.abs(y - cy) - (h - r);
@@ -57,17 +53,17 @@ export function renderIcon(size: number, maskable = false): Buffer {
   const px = new Uint8Array(size * size * 4);
   const S = 4;
   const k = maskable ? 0.74 : 1;
-    for (let y = 0; y < size; y++) {
+  for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       let r = 0, g = 0, b = 0, a = 0;
       for (let sy = 0; sy < S; sy++) for (let sx = 0; sx < S; sx++) {
         const u = (x + (sx + 0.5) / S) / size, v = (y + (sy + 0.5) / S) / size;
-        if (!maskable && roundRect(u, v, 0.22) > 0) continue;
+        if (!maskable && sdBox(u, v, 0.5, 0.5, 0.5, 0.22) > 0) continue;
         const c = inLens(u, v, 0.82 * k) ? FG : BG;
         r += c[0]!; g += c[1]!; b += c[2]!; a++;
       }
       const o = (y * size + x) * 4;
-      if (a) { px[o] = r / a; px[o + 1] = g / a; px[o + 2] = b / a; }
+      if (a) { px[o] = Math.round(r / a); px[o + 1] = Math.round(g / a); px[o + 2] = Math.round(b / a); }
       px[o + 3] = Math.round((a / (S * S)) * 255);
     }
   }

@@ -41,6 +41,13 @@ export function decryptPrivateBin(payload: PrivateBinPayload, secret: string, pa
   const spec = payload.adata[0];
   const [ivB64, saltB64, iterations, keyBits, tagBits, algo, mode, compression] = spec;
   if (algo !== "aes" || mode !== "gcm") throw new Error(`unsupported cipher ${algo}/${mode}`);
+  if (keyBits !== 128 && keyBits !== 192 && keyBits !== 256) throw new Error(`unsupported key length ${keyBits}`);
+  if (!Number.isInteger(tagBits) || tagBits <= 0 || tagBits > 128 || tagBits % 8 !== 0) {
+    throw new Error(`unsupported auth tag length ${tagBits}`);
+  }
+  if (!Number.isInteger(iterations) || iterations < 1 || iterations > 2_000_000) {
+    throw new Error(`invalid PBKDF2 iteration count ${iterations}`);
+  }
 
   let secretBytes = base58Decode(secret);
   if (secretBytes.length < 32) secretBytes = Buffer.concat([Buffer.alloc(32 - secretBytes.length), secretBytes]);
@@ -48,11 +55,13 @@ export function decryptPrivateBin(payload: PrivateBinPayload, secret: string, pa
 
   const ct = Buffer.from(payload.ct, "base64");
   const tagLen = tagBits / 8;
-  const decipher = createDecipheriv(`aes-${keyBits}-gcm` as "aes-256-gcm", key, Buffer.from(ivB64, "base64"), { authTagLength: tagLen });
+  if (ct.length < tagLen) throw new Error(`ciphertext too short (${ct.length} bytes < ${tagLen}-byte auth tag)`);
+  const decipher = createDecipheriv(`aes-${keyBits}-gcm`, key, Buffer.from(ivB64, "base64"), { authTagLength: tagLen });
   decipher.setAAD(Buffer.from(JSON.stringify(payload.adata)));
   decipher.setAuthTag(ct.subarray(ct.length - tagLen));
   let plain = Buffer.concat([decipher.update(ct.subarray(0, ct.length - tagLen)), decipher.final()]);
-  if (compression === "zlib") plain = inflateRawSync(plain);
+  if (compression === "zlib") plain = inflateRawSync(plain, { maxOutputLength: 50 * 1024 * 1024 });
+  else if (compression !== "none") throw new Error(`unsupported compression ${compression}`);
   const paste = (JSON.parse(plain.toString("utf8")) as { paste?: string }).paste;
   if (typeof paste !== "string") throw new Error("decrypted payload has no paste");
   return paste;
@@ -71,7 +80,7 @@ export function parseCheckpoint(html: string): { pasteUrl: string; password: str
   const pasteUrl = destinations.find((d) => {
     try {
       const u = new URL(d);
-      return PRIVATEBIN_HOSTS.has(u.hostname) && u.hash.length > 1;
+      return u.protocol === "https:" && PRIVATEBIN_HOSTS.has(u.hostname) && u.hash.length > 1;
     } catch {
       return false;
     }
@@ -88,5 +97,11 @@ export async function fetchNsfwMarkdown(checkpointUrl = NSFW_CHECKPOINT): Promis
   const secret = u.hash.slice(1);
   u.hash = "";
   const body = await fetchText(u.href, { headers: { "X-Requested-With": "JSONHttpRequest" } });
-  return decryptPrivateBin(JSON.parse(body) as PrivateBinPayload, secret, password);
+  let payload: PrivateBinPayload;
+  try {
+    payload = JSON.parse(body) as PrivateBinPayload;
+  } catch (e) {
+    throw new Error(`paste host ${u.hostname} returned non-JSON response (possible challenge or rate limit): ${(e as Error).message}`);
+  }
+  return decryptPrivateBin(payload, secret, password);
 }

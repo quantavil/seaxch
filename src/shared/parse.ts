@@ -18,7 +18,7 @@ import { emptyStats, F_INDEX, F_STAR, F_TOP, type Entry, type PageData, type Pai
 
 export type ParseResult = { page: PageData; stats: Stats; samples: Record<string, string[]> };
 
-const INVISIBLE = /[\u200b-\u200d\u2060\ufeff]/g;
+const INVISIBLE = /[\u0000\u200b-\u200d\u2060\ufeff]/g;
 const HTML_TAG = /<\/?[a-z][^>]*>/gi;
 const ESCAPES = /\\([\\`*_{}[\]()#+\-.!|<>~])/g;
 const HEAD = /^(#{1,6})\s+(.+?)\s*$/;
@@ -179,7 +179,7 @@ export function parsePage(key: string, title: string, text: string): ParseResult
     for (const seg of t.split(" / ")) {
       const only = /^[\s*_]*\u0000(\d+)\u0000[\s*_]*$/.exec(seg);
       if (only) { addExtra(+only[1]!); continue; }
-      const text = seg.replace(/\u0000(\d+)\u0000/g, (_m, n: string) => { addExtra(+n); return clean(rest[+n]!.label); });
+      const text = seg.replace(/\u0000(\d+)\u0000/g, (_m, n: string) => { const l = rest[+n]; if (!l) return _m; addExtra(+n); return clean(l.label); });
       const c = clean(text);
       if (c) parts.push(c);
     }

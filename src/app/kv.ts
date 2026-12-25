@@ -31,7 +31,11 @@ const result = <T>(req: IDBRequest<T>) =>
 
 export function idbKV(): KV {
   let db: Promise<IDBDatabase> | undefined;
-  const get_db = () => (db ??= open());
+  const get_db = () =>
+    (db ??= open().catch((e) => {
+      db = undefined;
+      throw e;
+    }));
   return {
     async get(key) {
       const store = (await get_db()).transaction(STORE).objectStore(STORE);

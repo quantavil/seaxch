@@ -54,20 +54,24 @@ export function addPin(raw: string, name: string): boolean {
 /** Put the shelf in the order the tiles were dragged into. */
 export function reorderPins(urls: string[]): void {
   claim();
-  prefs.pins.sort((a, b) => urls.indexOf(a[0]) - urls.indexOf(b[0]));
+  const idx = new Map(urls.map((u, i) => [u, i]));
+  prefs.pins.sort((a, b) => (idx.get(a[0]) ?? Infinity) - (idx.get(b[0]) ?? Infinity));
   save();
 }
 
-function tile(url: string, name: string): HTMLAnchorElement {
+function tile(url: string, name: string): HTMLElement {
+  const wrap = el("div", "pin-wrap");
+  wrap.dataset.u = wrap.dataset.key = url;
   const a = anchor(url, "pin");
   a.dataset.u = a.dataset.key = url;
   a.draggable = false; // reordering is the app's own drag, not the browser's link drag
+  a.append(plate(url, name), el("span", "lb", name));
   const rm = el("button", "rm", "\u00d7");
   rm.type = "button";
   rm.dataset.u = url;
   rm.setAttribute("aria-label", "Remove " + name);
-  a.append(plate(url, name), el("span", "lb", name), rm);
-  return a;
+  wrap.append(a, rm);
+  return wrap;
 }
 
 /** The dashed "Add" tile. The plus is drawn in CSS: importing svg.ts here would drag every icon into the critical bundle. */

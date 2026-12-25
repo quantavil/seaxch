@@ -85,7 +85,7 @@ export const hostOf = (url: string): string => urlKeys(url).h;
 export function isInternal(url: string): boolean {
   try {
     const u = new URL(url);
-    const h = u.hostname.replace(/^www\./, "").replace(/^old\./, "");
+    const h = u.hostname.replace(/^www\./, "").replace(/^(?:old|new|sh)\./, "");
     const p = u.pathname.toLowerCase();
     if (h === "reddit.com" && p.startsWith("/r/freemediaheckyeah")) return true;
     if (h === "fmhy.net" || h === "fmhy.pages.dev" || h === "fmhy.xyz" || h === "fmhy.vercel.app") return true;

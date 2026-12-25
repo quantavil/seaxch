@@ -77,7 +77,18 @@ export function sortable(root: HTMLElement, o: SortableOptions): void {
 
   if (!o.grip) return;
   root.addEventListener("keydown", (e) => {
-    const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    let step = 0;
+    switch (e.key) {
+      case "ArrowUp":
+      case "ArrowLeft":
+        step = -1;
+        break;
+      case "ArrowDown":
+      case "ArrowRight":
+        step = 1;
+        break;
+    }
     const grip = (e.target as Element).closest<HTMLElement>(o.grip!);
     const item = grip?.closest<HTMLElement>(o.item);
     if (!step || !grip || !item) return;

@@ -16,6 +16,8 @@ export const checkSvg = (size: number): string => wrap(size, '<path d="m5 12 5 5
 export const trashSvg = (size: number): string =>
   wrap(size, '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>');
 export const closeSvg = (size: number): string => wrap(size, '<path d="M6 6l12 12M18 6 6 18"/>');
+export const linkSvg = (size: number): string =>
+  wrap(size, '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>');
 
 const yandexSvg = (size: number): string =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"><path d="M15.5 2H8.2c-3.1 0-5.2 2-5.2 5.2 0 2.7 1.6 4.6 4.1 5.1L3 22h3.6l3.8-9h2.3v9h2.8V2zm-2.8 8.4h-4.3c-1.5 0-2.6-.9-2.6-2.5 0-1.6 1.1-2.5 2.6-2.5h4.3v5z"/></svg>`;

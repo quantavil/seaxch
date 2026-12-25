@@ -5,7 +5,7 @@
  */
 import { engineOf, engineUrl } from "../shared/engines";
 import { syncDock } from "./dock";
-import { $, applyTheme, emit, on } from "./dom";
+import { $, applyTheme, emit, idle, on } from "./dom";
 import { anchor, bareHost, openUrl } from "./nav";
 import { isPinned, renderPins, shelf, togglePin } from "./pins";
 import { addRecent, clearRecents, prefs } from "./store";
@@ -116,7 +116,7 @@ $("dock-engines").addEventListener("click", (e) => {
 });
 
 addEventListener("load", () => {
-  (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 300)))(() => void loadCore());
+  idle(() => void loadCore());
   if ("serviceWorker" in navigator) {
     const sw = navigator.serviceWorker;
     // a new build takes over the cache-first worker: reload once so this visit shows it, not the next one

@@ -26,7 +26,7 @@ export async function readStored(kv: KV, seed: Seed): Promise<Stored> {
     return { meta: fresh, pages: new Map(), stale: false };
   }
   if (!meta) return { meta: fresh, pages: new Map(), stale: false };
-  if (meta.v !== SCHEMA || meta.syncedAt < seed.t) return { meta: fresh, pages: new Map(), stale: true };
+  if (meta.v !== SCHEMA || typeof meta.syncedAt !== "number" || !(meta.syncedAt >= seed.t)) return { meta: fresh, pages: new Map(), stale: true };
 
   const pages = new Map<string, PageData>();
   try {

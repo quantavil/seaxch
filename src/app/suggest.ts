@@ -39,12 +39,20 @@ export function fetchSuggestions(engineKey: string, term: string): Promise<strin
       resolve(list);
     };
     // a reply that arrives after the timeout must still find a function to call
-    const timer = setTimeout(() => finish([]), TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      w[name] = () => {
+        delete w[name];
+      };
+      finish([]);
+    }, TIMEOUT_MS);
     w[name] = (reply: unknown) => {
       delete w[name];
       finish(parseSuggestions(reply, term));
     };
-    script.onerror = () => finish([]);
+    script.onerror = () => {
+      delete w[name];
+      finish([]);
+    };
     script.src = `${base}${encodeURIComponent(term)}&callback=${name}`;
     document.head.append(script);
   });

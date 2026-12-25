@@ -106,10 +106,14 @@ function article(p: PageData): { doc: HTMLElement; toc: HTMLElement } {
 
 /** Mark the outline entry of the heading last scrolled past. */
 function spy(): void {
+  const narrow = matchMedia("(max-width:1099px)").matches;
+  const headH = document.querySelector<HTMLElement>(".top")?.getBoundingClientRect().height ?? 64;
+  const subH = narrow ? (document.querySelector<HTMLElement>(".toc")?.getBoundingClientRect().height ?? 48) : 0;
+  const threshold = headH + subH + 16;
   let now = outline[0];
   for (const o of outline) {
     // headings stop just under the header (and the outline button, where it sits on top)
-    if (o.head.getBoundingClientRect().top > 130) break;
+    if (o.head.getBoundingClientRect().top > threshold) break;
     now = o;
   }
   if (!now || now.link === current) return;
@@ -117,8 +121,12 @@ function spy(): void {
   current = now.link;
   current.setAttribute("aria-current", "location");
   // keep it in sight inside the outline, never by scrolling the page
-  const box = current.closest<HTMLElement>(".toc")!;
-  if (current.offsetTop < box.scrollTop || current.offsetTop > box.scrollTop + box.clientHeight - 40) box.scrollTop = current.offsetTop - box.clientHeight / 2;
+  const box = narrow ? document.getElementById("toc") : current.closest<HTMLElement>(".toc");
+  if (box && (!narrow || box.matches(":popover-open"))) {
+    const br = box.getBoundingClientRect();
+    const cr = current.getBoundingClientRect();
+    if (cr.top < br.top || cr.bottom > br.bottom - 40) box.scrollTop += cr.top - br.top - box.clientHeight / 2;
+  }
 }
 addEventListener("scroll", () => !$("view").hidden && spy(), { passive: true });
 // an open dropdown would be stranded when the window widens and the list becomes a column

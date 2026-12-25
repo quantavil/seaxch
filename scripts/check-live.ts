@@ -4,7 +4,7 @@
  * every link accounted for, entry counts within 15% of test/baseline.json. Run it when a build or the daily
  * updater seems to have lost data, or before changing the parser. Exit code 1 on any problem.
  */
-import { fetchDocs } from "./fetch-docs";
+import { fetchDocs } from "../src/build/fetch-docs";
 import { PAGES } from "../src/shared/pages";
 import { parsePage } from "../src/shared/parse";
 import { unaccounted } from "../src/shared/types";
@@ -15,7 +15,12 @@ await fetchDocs(dir, () => {});
 let bad = 0;
 for (const p of PAGES) {
   const r = parsePage(p.k, p.n, await Bun.file(`${dir}/${p.k}.md`).text());
-  const want = (baseline as Record<string, number>)[p.k]!;
+  const want = (baseline as Record<string, number>)[p.k];
+  if (want == null) {
+    bad++;
+    console.log(`FAIL ${p.k.padEnd(20)} entries=${String(r.stats.entries).padStart(5)} (baseline none) missing baseline`);
+    continue;
+  }
   const drift = (r.stats.entries - want) / want;
   const problems = [unaccounted(r.stats) !== 0 && `unaccounted=${unaccounted(r.stats)}`, r.stats.bad > 0 && `bad=${r.stats.bad}`, Math.abs(drift) > 0.15 && `drift ${(drift * 100).toFixed(0)}%`].filter(Boolean);
   if (problems.length) bad++;

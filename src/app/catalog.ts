@@ -32,13 +32,16 @@ function rebuild(): void {
   topics = ix = topicIx = undefined;
 }
 
-export async function ensureNsfw(): Promise<void> {
-  if (!prefs.nsfw || nsfwPage) return;
+export async function ensureNsfw(): Promise<boolean> {
+  if (!prefs.nsfw) return false;
+  if (nsfwPage) return true;
   try {
     nsfwPage = await loadNsfw();
     if (nsfwPage) rebuild();
+    return !!nsfwPage;
   } catch {
     showToast("Could not load the NSFW list. Check your connection and try again.");
+    return false;
   }
 }
 

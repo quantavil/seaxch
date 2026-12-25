@@ -6,6 +6,7 @@
  * the lists single links came from. ↑↓ moves between cards, ←→ through a card's lines, Enter opens.
  */
 import { engineUrl } from "../shared/engines";
+import { urlKeys } from "../shared/links";
 import { fmtCount as fmt } from "../shared/pages";
 import { getIx, getTopicIx } from "./catalog";
 import { defaultEngine } from "./dock";
@@ -118,6 +119,7 @@ function cardEl(label: string, head: Node, cls = ""): { card: HTMLElement; bar: 
   const bar = el("div", "card-h");
   bar.append(head);
   const lines = el("ul", "lines");
+  lines.setAttribute("role", "none");
   card.append(bar, lines);
   return { card, bar, lines };
 }
@@ -188,8 +190,9 @@ function listCard(f: Topic, re: RegExp | undefined): HTMLElement {
 // ---------- suggestions ----------
 let sugTimer = 0;
 let sugSeen = 0;
-/** Last answer, so typing on narrows it at once instead of blanking the rows until the next reply */
+/** Last answer and which engine gave it, so typing on narrows it at once instead of blanking the rows until the next reply */
 let sugLast: string[] = [];
+let sugEngine = "";
 
 /** A line that sends a query to a search engine. Its link is not `a.n`, so Recent never records it. */
 function webLine(text: string, url: string): HTMLLIElement {
@@ -212,15 +215,24 @@ function showSuggestions(items: string[]): void {
   const own = list.querySelector(".card.mine");
   if (own) own.after(card);
   else list.prepend(card);
+  const wasHidden = list.hidden;
   list.hidden = false;
   empty.hidden = true;
   q.setAttribute("aria-expanded", "true");
+  if (wasHidden) {
+    found = true;
+    status();
+  }
   if (at >= 0) select(linesOf(card)[at] ?? null, false);
 }
 
 function refreshSuggestions(term: string): void {
   clearTimeout(sugTimer);
   const seen = ++sugSeen;
+  if (prefs.suggest !== sugEngine) {
+    sugEngine = prefs.suggest;
+    sugLast = [];
+  }
   if (!prefs.suggest) return;
   const lower = term.toLowerCase();
   if (sugLast.length) showSuggestions(sugLast.filter((s) => s.toLowerCase().startsWith(lower) && s.toLowerCase() !== lower));
@@ -237,7 +249,7 @@ function matches(term: string, own: Mine[]): Topic[] {
   const filters = { star: prefs.star, nsfw: prefs.nsfw };
   const hits = search(getIx(), term, filters, 1500);
   const topics = searchTopics(getTopicIx(), term, (t) => (prefs.nsfw || !t.rows[0]!.ns) && (!prefs.star || t.rows.some(isPick)));
-  const seen = new Set(own.map((m) => m.u));
+  const seen = new Set(own.map((m) => urlKeys(m.u).k));
   const byId = new Map<string, Topic>();
   const out: Topic[] = [];
   const cardFor = (r: Pick<Row, "pk" | "pn" | "id" | "sc" | "sb">) => {
@@ -253,15 +265,15 @@ function matches(term: string, own: Mine[]): Topic[] {
 
   // a list that answers the job typed shows all of itself, picks first
   for (const t of topics) {
-    const rows = best(t.rows).filter((r) => !seen.has(r.u) && (!prefs.star || isPick(r)));
+    const rows = best(t.rows).filter((r) => !seen.has(r.k) && (!prefs.star || isPick(r)));
     if (!rows.length) continue;
     cardFor(t.rows[0]!).rows.push(...rows);
-    for (const r of rows) seen.add(r.u);
+    for (const r of rows) seen.add(r.k);
   }
   const answered = out.length;
   for (const r of hits) {
-    if (seen.has(r.u)) continue;
-    seen.add(r.u);
+    if (seen.has(r.k)) continue;
+    seen.add(r.k);
     cardFor(r).rows.push(r);
   }
 
@@ -272,10 +284,10 @@ function matches(term: string, own: Mine[]): Topic[] {
   const top = hits[0];
   const named = own.some((m) => squash(m.n) === want);
   if (!named && top && squash(top.n) === want && (isPick(top) || !answered)) {
-    const i = out.findIndex((f) => f.rows.some((r) => r.u === top.u));
+    const i = out.findIndex((f) => f.rows.some((r) => r.k === top.k));
     if (i >= 0) {
       const [f] = out.splice(i, 1);
-      f!.rows.sort((a, b) => +(b.u === top.u) - +(a.u === top.u));
+      f!.rows.sort((a, b) => +(b.k === top.k) - +(a.k === top.k));
       out.unshift(f!);
     }
   }
@@ -363,7 +375,7 @@ const stops = () =>
  * ↑↓ walk the cards (Up from the first goes back to the typed text), ←→ a card's lines, Enter acts,
  * Escape clears. `flush` renders a search still waiting on its debounce, so Enter never acts on the old query.
  */
-export function bindResultKeys(onClear: () => void, flush: () => void): void {
+export function bindResultKeys(onClose: () => void, flush: () => void): void {
   q.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       flush();
@@ -391,8 +403,7 @@ export function bindResultKeys(onClear: () => void, flush: () => void): void {
       else openUrl(engineUrl(defaultEngine(), term), tab);
     } else if (e.key === "Escape") {
       if (q.value) {
-        q.value = "";
-        onClear();
+        onClose();
       } else {
         q.blur();
       }
