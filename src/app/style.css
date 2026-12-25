@@ -37,7 +37,8 @@ kbd{font:inherit;font-size:.75rem;line-height:1.25rem;min-width:1.5rem;display:i
 .icon-act,.icon-btn{display:inline-grid;place-items:center;flex:none;width:2.5rem;height:2.5rem;border-radius:8px;color:var(--mut)}
 .icon-act:hover,.icon-btn:hover{background:var(--hi);color:var(--tx)}
 .icon-act span{display:grid;place-items:center}
-.icon-act .i-done,.icon-act[aria-pressed=true] .i-edit{display:none}
+.icon-btn,.icon-act{transition:background-color .15s ease,color .15s ease,transform .1s ease}
+.icon-btn:active,.icon-act:active{transform:scale(.95)}
 .icon-act[aria-pressed=true]{color:var(--a)}
 .icon-act[aria-pressed=true] .i-done{display:grid}
 
@@ -157,7 +158,8 @@ body:not(.away):not(.q):has(.pins.edit) #clr-recents:not([hidden]){display:grid}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .pins{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}
 .pin-wrap{position:relative}
-.pin{position:relative;display:flex;flex-direction:column;align-items:center;gap:.5rem;width:5.75rem;height:100%;padding:.5rem .25rem;border-radius:12px;color:var(--tx);text-align:center}
+.pin{position:relative;display:flex;flex-direction:column;align-items:center;gap:.5rem;width:5.75rem;height:100%;padding:.5rem .25rem;border-radius:12px;color:var(--tx);text-align:center;transition:background-color .15s ease,transform .1s ease}
+.pin:active{transform:scale(.97)}
 .pin:hover{background:var(--hi)}
 .pin .lb{max-width:100%;font-size:.8125rem;line-height:1.125rem;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
 /* icon plate: the letter is always there; a site's own icon lies over it on a light square once it loads */
@@ -176,14 +178,17 @@ body:not(.away):not(.q):has(.pins.edit) #clr-recents:not([hidden]){display:grid}
 .pins.edit .pin:not(.add){cursor:grab;background:var(--hi);box-shadow:inset 0 0 0 1px var(--line)}
 .pins.edit .pin-wrap.visited .pin{cursor:default;background:var(--soft);box-shadow:none}
 .pins.edit .add{opacity:.4;pointer-events:none}
-.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(18rem,100%),1fr));gap:.25rem 1rem;margin-top:3rem;padding-top:2rem;border-top:1px solid var(--line)}
-.cat{display:grid;grid-template-columns:1.75rem minmax(0,1fr);column-gap:.875rem;align-content:start;padding:.75rem;border-radius:12px;color:var(--tx)}
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(18rem,100%),1fr));gap:.375rem .875rem;margin-top:2.75rem;padding-top:2rem;border-top:1px solid var(--line)}
+.cat{display:grid;grid-template-columns:2.5rem minmax(0,1fr);column-gap:.875rem;align-items:center;padding:.625rem .75rem;border-radius:14px;color:var(--tx);transition:background-color .15s ease,color .15s ease}
 .cat:hover{background:var(--soft)}
 .cat:hover b{color:var(--a)}
-.cat .em{grid-row:span 2;margin-top:.25rem}
-.cat b{font-weight:600;font-size:.96875rem}
-.cat span{color:var(--mut);font-size:.84375rem;line-height:1.25rem;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.cat.off .em{opacity:.5}
+.cat-ico{grid-row:span 2;display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:10px;background:color-mix(in oklab,var(--a) 11%,var(--hi));transition:background-color .15s ease}
+.cat:hover .cat-ico{background:color-mix(in oklab,var(--a) 19%,var(--hi))}
+.cat .em{display:block;width:1.375rem;height:1.375rem}
+.cat b{font-weight:600;font-size:.9375rem;line-height:1.3;align-self:end;transition:color .15s ease}
+.cat span:not(.cat-ico){color:var(--mut);font-size:.8125rem;line-height:1.25rem;align-self:start;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cat.off .cat-ico{background:var(--hi)}
+.cat.off .em{opacity:.45}
 
 /* a page: categories, the lists, the outline */
 .shell{display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);align-items:start}

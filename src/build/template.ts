@@ -24,7 +24,7 @@ const FAVICON = "data:image/svg+xml," + encodeURIComponent(FAVICON_SVG);
 
 export function renderHtml(t: TemplateInput): string {
   const pageName = Object.fromEntries(PAGES.map((p) => [p.k, p.n]));
-  const icon = (id: string) => `<img class="em" src="${t.emoji}#${id}" width="28" height="28" alt="">`;
+  const icon = (id: string) => `<span class="cat-ico"><img class="em" src="${t.emoji}#${id}" width="22" height="22" alt=""></span>`;
   const card = (k: string, name: string, subs: string, extra = "") =>
     `<a class="cat${extra}" id="t-${k}" data-page="${k}" href="#${k}">${icon(k)}<b>${esc(name)}</b><span>${subs}</span></a>`;
   // NSFW is opt-in but never invisible: when the build ships it, its card is always listed ("Off" until one tap turns it on)
