@@ -6,8 +6,10 @@ import { prefs } from "./store";
 export function anchor(url: string, cls = "", text?: string): HTMLAnchorElement {
   const a = el("a", cls, text);
   a.href = url;
-  a.rel = "noopener noreferrer";
-  if (prefs.newTab) a.target = "_blank";
+  if (!url.startsWith("#")) {
+    a.rel = "noopener noreferrer";
+    if (prefs.newTab) a.target = "_blank";
+  }
   return a;
 }
 

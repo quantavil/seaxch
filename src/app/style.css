@@ -88,7 +88,6 @@ body:not(.q) .panel>:not(.field){display:none}
 .q .panel{position:fixed;top:4rem;left:0;right:0;margin-inline:auto;display:flex;flex-direction:column;width:min(50rem,calc(100% - 2rem));max-height:calc(100dvh - 5rem);background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 64px -12px rgb(0 0 0/.6);overflow:hidden}
 .q .field{flex:none;height:3rem;margin:.75rem .75rem 0;border-radius:8px}
 .dock-engine-row{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:.375rem;padding:.625rem .75rem 0}
-.dock-engine-label{font-size:.8125rem;color:var(--mut);margin-right:.25rem}
 .dock-chip{display:inline-flex;align-items:center;gap:.4rem;height:2rem;padding:0 .7rem;border-radius:999px;background:var(--alt);font-size:.8125rem;font-weight:500;user-select:none}
 .dock-chip svg{width:15px;height:15px;color:var(--mut)}
 .dock-chip:hover{background:var(--hi)}
@@ -147,8 +146,7 @@ a.crumb:hover .pg,a.crumb.on .path{color:var(--a)}
 /* home: the box, your sites, what you opened lately, every category */
 #home{max-width:68rem;margin:0 auto;padding:2rem 2rem 1rem}
 .shelf{max-width:44rem;margin:0 auto}
-.shelf .sh{display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem;padding:0 .25rem}
-.shelf .sh h2{font-size:.8125rem;font-weight:600;color:var(--mut)}
+.shelf .sh{display:flex;align-items:center;justify-content:flex-end;margin-bottom:.25rem;padding:0 .25rem}
 .sh-acts{display:flex;align-items:center;gap:.25rem}
 .shelf .sh .icon-act{width:2rem;height:2rem}
 #clr-recents{display:none}
@@ -204,6 +202,17 @@ a.crumb:hover .pg,a.crumb.on .path{color:var(--a)}
 .doc h2,.doc h3{scroll-margin-top:calc(var(--head) + 1rem)}
 .doc ul{margin:1rem 0;padding-left:1.25rem;list-style:disc}
 .doc .ln+.ln{margin-top:.5rem}
+.post-top{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1.25rem;font-size:.875rem}
+.post-back,.post-ext{color:var(--mut)}
+.post-back:hover,.post-ext:hover{color:var(--a)}
+.post-body p{margin:.75rem 0;line-height:1.65;overflow-wrap:anywhere}
+.post-body code{padding:.1rem .35rem;border-radius:4px;background:var(--hi);font-size:.9em}
+.callout{margin:1.25rem 0;padding:.75rem 1rem;border-left:3px solid var(--a);border-radius:0 8px 8px 0;background:var(--soft);font-size:.9375rem}
+.callout p{margin:0}
+.callout p+p{margin-top:.5rem}
+.post-pager{display:flex;justify-content:space-between;gap:1rem;margin-top:3rem;padding-top:1.5rem;border-top:1px solid var(--line);font-size:.9375rem}
+.post-pager a{color:var(--a)}
+.post-pager a:hover{text-decoration:underline;text-underline-offset:3px}
 /* "On this page": a column beside the lists when there is room, a dropdown from its own bar when not */
 .toc{position:sticky;top:calc(var(--head) + env(safe-area-inset-top,0px) + 2.75rem);flex:none;width:var(--toc-w);max-height:calc(100dvh - var(--head) - env(safe-area-inset-top,0px) - 4rem);margin-top:2.75rem;padding-left:1rem;overflow:auto;scrollbar-width:none;border-left:1px solid var(--line)}
 .toc-h{font-size:.875rem;font-weight:700;line-height:2rem}
@@ -297,7 +306,6 @@ input.switch:checked::after{left:calc(100% - 1.2rem);background:var(--a-ink)}
 .q .panel{inset:0;width:100%;max-height:none;height:100dvh;border:0;border-radius:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 .q .field{margin:.5rem .75rem 0}
 .dock-engine-row{flex-wrap:nowrap;justify-content:space-between;border-top:0;border-bottom:1px solid var(--line);padding:.4rem .75rem .5rem}
-.dock-engine-label{display:none}
 .dock-chip{flex:1;justify-content:center;max-width:3.5rem;height:2.75rem;padding:0;border-radius:8px}
 .dock-chip span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .dock-chip svg{width:19px;height:19px}

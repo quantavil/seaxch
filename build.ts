@@ -19,7 +19,7 @@ import { fetchText, GATEWAY_SOURCE, parseGatewayMap } from "./src/build/gateways
 import { renderIcon } from "./src/build/icons";
 import { EMOJI_LICENSE, renderSprite } from "./src/build/sprite";
 import { fetchNsfwMarkdown } from "./src/build/nsfw";
-import { buildPostsPage, fetchPosts, type PostMeta } from "./src/build/posts";
+import { buildPostsBundle, buildPostsPage, fetchPosts, type PostMeta, type PostsBundle } from "./src/build/posts";
 import { applyGateways, type GatewayMap } from "./src/shared/gateways";
 import { EMOJI, HUE, NAV, NSFW_KEY, NSFW_TITLE, PAGES } from "./src/shared/pages";
 import { parsePage } from "./src/shared/parse";
@@ -97,7 +97,7 @@ async function loadNsfw(): Promise<PageData | null> {
   return r.page;
 }
 
-async function loadPosts(): Promise<PageData | null> {
+async function loadPosts(): Promise<{ page: PageData; bundle: PostsBundle } | null> {
   const file = `${GOOD}/posts.json`;
   let list: PostMeta[] | null = null;
   if (!a.offline) {
@@ -110,10 +110,11 @@ async function loadPosts(): Promise<PageData | null> {
   }
   if (list === null && existsSync(file)) { log("  using last good posts snapshot"); list = await Bun.file(file).json(); }
   if (!list?.length) { warn("Posts not included in this build"); return null; }
-  return buildPostsPage(list);
+  return { page: buildPostsPage(list), bundle: buildPostsBundle(list) };
 }
 
-const [gw, nsfw, posts] = await Promise.all([loadGateways(), loadNsfw(), loadPosts()]);
+const [gw, nsfw, postsData] = await Promise.all([loadGateways(), loadNsfw(), loadPosts()]);
+const posts = postsData?.page ?? null;
 if (posts) pages.push(posts);
 let resolved = 0;
 for (const p of pages) resolved += applyGateways(p, gw);
@@ -131,6 +132,12 @@ if (nsfw) {
   nsfwJson = JSON.stringify({ v: SCHEMA, t, page: nsfw } satisfies NsfwFile);
   nsfwName = `nsfw.${sha(nsfwJson)}.json`;
 }
+let postsName = "";
+let postsJson = "";
+if (postsData && postsData.bundle.order.length) {
+  postsJson = JSON.stringify(postsData.bundle);
+  postsName = `posts.${sha(postsJson)}.json`;
+}
 
 // ---------------------------------------------------------------- 5. bundle app
 await rm(OUT, { recursive: true, force: true });
@@ -139,7 +146,7 @@ await mkdir(OUT, { recursive: true });
 const sprite = renderSprite(EMOJI);
 const emojiName = `emoji.${sha(sprite)}.svg`;
 
-const define = { __EMOJI__: JSON.stringify(emojiName), __SEED__: JSON.stringify(seedName), __NSFW__: JSON.stringify(nsfwName), __SW__: JSON.stringify("sw.js") };
+const define = { __EMOJI__: JSON.stringify(emojiName), __SEED__: JSON.stringify(seedName), __NSFW__: JSON.stringify(nsfwName), __POSTS__: JSON.stringify(postsName), __SW__: JSON.stringify("sw.js") };
 const app = await Bun.build({
   entrypoints: ["src/app/main.ts"],
   target: "browser",
@@ -191,6 +198,7 @@ const files: Record<string, string | Uint8Array> = {
   "font-LICENSE.txt": await Bun.file(`${fontDir}/LICENSE`).text(),
 };
 if (nsfw) files[nsfwName] = nsfwJson;
+if (postsName) files[postsName] = postsJson;
 for (const f of js) files[f.name] = f.text;
 
 const precache = ["index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", seedName, fontName, emojiName, ...js.map((f) => f.name)];
@@ -205,7 +213,7 @@ if (!swBuild.success) { for (const l of swBuild.logs) console.error(l); throw ne
 files["sw.js"] = await swBuild.outputs[0]!.text();
 
 // headers for hosts that honour a _headers file (Cloudflare Pages, Netlify). Hashed files are immutable.
-const immutable = [...js.map((f) => f.name), seedName, fontName, emojiName, ...(nsfw ? [nsfwName] : [])];
+const immutable = [...js.map((f) => f.name), seedName, fontName, emojiName, ...(nsfw ? [nsfwName] : []), ...(postsName ? [postsName] : [])];
 // Hashed files get only the immutable rule: a catch-all `/*` would also match them and Cloudflare joins repeated headers
 const revalidate = ["/", "/index.html", "/sw.js", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 const licenses = ["/emoji-LICENSE.txt", "/font-LICENSE.txt"];

@@ -19,7 +19,7 @@ let current: HTMLElement | undefined;
 
 const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start" });
 
-function sidebar(p: PageData): HTMLElement {
+export function sidebar(p: PageData): HTMLElement {
   const nav = el("nav", "side");
   nav.setAttribute("aria-label", "Categories");
   const names = new Map(PAGES.map((x) => [x.k, x.n]));

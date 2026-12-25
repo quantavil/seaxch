@@ -46,8 +46,9 @@ function route(): void {
   document.querySelector<HTMLElement>(":popover-open")?.hidePopover();
   clr.hidden = lnk.hidden = !q.value;
   const key = screenKey();
-  const page = key === "settings" ? undefined : visiblePages().find((p) => p.k === key);
-  const showVw = !!page;
+  const postSlug = key.startsWith("posts/") ? decodeURIComponent(key.slice(6)) : "";
+  const page = key === "settings" || postSlug ? undefined : visiblePages().find((p) => p.k === key);
+  const showVw = !!page || !!postSlug;
   const showSettings = key === "settings";
   const away = showVw || showSettings;
 
@@ -55,6 +56,7 @@ function route(): void {
   document.body.classList.toggle("paged", showVw);
   // the category's colour
   if (page) document.body.dataset.page = page.k;
+  else if (postSlug) document.body.dataset.page = "posts";
   else delete document.body.dataset.page;
   shown = key;
   view.hidden = !showVw;
@@ -69,7 +71,8 @@ function route(): void {
     scrollTo(0, 0);
   }
   if (!home.hidden && !homeWasShown) scrollTo(0, homeY);
-  if (showVw) showView(page!, viewWasShown);
+  if (postSlug) void import("./post-view").then((m) => m.showPost(postSlug, view));
+  else if (page) showView(page, viewWasShown);
   if (term) showResults(term);
   else hideResults();
 }
