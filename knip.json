@@ -16,6 +16,6 @@
     "e2e/*.ts"
   ],
   "ignoreDependencies": [
-    "@fontsource-variable/schibsted-grotesk"
+    "@fontsource-variable/inter"
   ]
 }

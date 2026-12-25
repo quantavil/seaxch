@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { PAGES } from "../src/shared/pages";
 import { SCHEMA, type Seed } from "../src/shared/types";
-import { backSvg } from "../src/shared/svg";
 
 /** Runs the real build end to end on small synthetic docs, fully offline. */
 let tmp = "";
@@ -69,14 +68,16 @@ describe("build output", () => {
     const html = await read("index.html");
     const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)![1]!;
     expect(csp).toContain("img-src 'self' data: https://icons.duckduckgo.com");
-    // the library's pick links go anywhere the reader clicks; everything the page itself loads must not
-    const markup = html.replace(csp, "").replace(/<div class="pk">.*?<\/div>/g, "");
+    const markup = html.replace(csp, "");
     const hosts = [...markup.matchAll(/https?:\/\/([\w.-]+)/g)].map((m) => m[1]);
     expect(new Set(hosts)).toEqual(new Set(["fmhy.net"]));
     expect(csp).toContain("raw.githubusercontent.com");
     // suggestions are JSONP <script>s: exactly the engines that answer one are allowed, nothing else
     expect(csp).toContain("script-src 'self' https://suggestqueries.google.com https://suggest.yandex.com;");
-    expect(/<img\b/i.test(html)).toBe(false);
+    // the only images in the markup are category icons, all from the one same-origin sprite
+    const images = [...html.matchAll(/<img\b[^>]*\bsrc="([^"]*)"/g)].map((m) => m[1]!.split("#")[0]);
+    expect(new Set(images).size).toBe(1);
+    expect(images[0]).toMatch(/^emoji\.[0-9a-f]{10}\.svg$/);
   });
   test("dock chips come from the engine registry, Google first", async () => {
     const html = await read("index.html");
@@ -86,12 +87,12 @@ describe("build output", () => {
   });
   test("NSFW toggle exists only because NSFW data was built; its row is listed but off by default", async () => {
     const html = await read("index.html");
-    expect(html).toMatch(/class="dir off" id="t-nsfw"/);
+    expect(html).toMatch(/class="cat off" id="t-nsfw"/);
   });
   test("service worker precaches the seed and all js, but NOT the NSFW file", async () => {
     const sw = await read("sw.js");
     const files = await readdir(out);
-    for (const f of files.filter((n) => /^(seed|main|core|updater)\./.test(n))) expect(sw).toContain(f);
+    for (const f of files.filter((n) => /^(seed|main|core|updater|emoji|ui)\..*\.(json|js|svg|woff2)$/.test(n))) expect(sw).toContain(f);
     expect(sw).not.toContain(files.find((n) => n.startsWith("nsfw."))!);
   });
   test("--no-nsfw leaves no trace of NSFW in dist", async () => {
@@ -116,13 +117,6 @@ describe("build output", () => {
     const html = await read("index.html");
     expect(html).not.toContain("btn-shortcuts");
     expect(html).not.toContain("shortcuts-grid");
-  });
-  test("backSvg produces valid SVG string with arrow-left", () => {
-    const svg = backSvg(18);
-    expect(svg).toContain("<svg");
-    expect(svg).toContain('width="18"');
-    expect(svg).toContain('height="18"');
-    expect(svg).toContain("<path");
   });
   test("build refuses to ship when the parser invariant fails (a page with no entries)", async () => {
     await Bun.write(join(tmp, "docs", "ai.md"), "nothing useful here\n");

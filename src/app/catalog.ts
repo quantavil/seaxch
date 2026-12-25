@@ -1,7 +1,6 @@
 /** The loaded dataset: which pages exist, the search index over them, and the opt-in NSFW page. */
 import type { PageData } from "../shared/types";
 import { loadNsfw } from "./data";
-import { $ } from "./dom";
 import { toTopics, type Topic } from "./model";
 import { buildIndex, type Index } from "./search";
 import { prefs, save } from "./store";
@@ -21,8 +20,6 @@ export const getIx = () => (ix ??= buildIndex(getTopics().flatMap((t) => t.rows)
 export const getTopicIx = () => (topicIx ??= buildTopicIndex(getTopics()));
 export const visiblePages = () => pages.filter((p) => !p.nsfw || prefs.nsfw);
 
-export const countOf = (p: PageData) => p.s.reduce((n, s) => n + s.e.length + s.b.reduce((m, b) => m + b.e.length, 0), 0);
-
 /** Take the pages the boot merged (seed + stored); the NSFW page is re-attached when it is loaded. */
 export function setPages(next: PageData[]): void {
   base = next;
@@ -41,9 +38,6 @@ export async function ensureNsfw(): Promise<void> {
     nsfwPage = await loadNsfw();
     if (nsfwPage) rebuild();
   } catch {
-    const st = $("st");
-    st.hidden = false;
-    st.textContent = "Could not load the NSFW list. It will be retried next time you turn it on.";
     showToast("Could not load the NSFW list. Check your connection and try again.");
   }
 }
@@ -53,7 +47,7 @@ export function syncNsfwTile(): void {
   if (!t) return;
   const on = !!(prefs.nsfw && nsfwPage);
   t.classList.toggle("off", !on);
-  t.querySelector("i")!.textContent = on ? "" : "Off";
+  t.querySelector("i")!.textContent = on ? nsfwPage!.s.slice(0, 3).map((x) => x.n.split(" / ")[0]).join(", ") : "Off";
 }
 
 /** While off, the NSFW row is a switch: one tap turns it on, loads the list and opens it. */

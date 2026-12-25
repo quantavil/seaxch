@@ -1,77 +1,33 @@
+/**
+ * One link as FMHY writes it, on one line:  ⭐ Name, 2 - tag / tag / Guide / [logos]
+ * Page views and search cards share it. Nothing from the dataset ever goes through innerHTML.
+ */
 import { F_INDEX, F_STAR, F_TOP } from "../shared/types";
-import { canon } from "../shared/links";
-import { extraSvg, indexSvg, PIN_SVG, platformSvg, star5Svg, starSvg } from "../shared/svg";
+import { extraSvg } from "../shared/svg";
 import type { Row } from "./model";
 import { el } from "./dom";
 import { anchor } from "./nav";
-import { isPinned } from "./pins";
 
-/** Registrable-ish host: `fmy.github.io` -> `github.io`, `hub.com` stays. */
-function shortHost(host: string): string {
-  const p = host.split(".");
-  // keep three labels under a two-letter country suffix with a generic second level (bbc.co.uk, not co.uk)
-  const n = p.length > 2 && p.at(-1)!.length === 2 && /^(co|com|org|net|ac|gov|edu)$/.test(p.at(-2)!) ? 3 : 2;
-  return p.length > n ? p.slice(-n).join(".") : host;
+/** One Twemoji from the build's sprite: a page's icon or a line marker. */
+export function emoji(id: string, size: number, label = ""): HTMLImageElement {
+  const img = el("img", "em");
+  img.src = `${__EMOJI__}#${id}`;
+  img.width = img.height = size;
+  img.alt = label;
+  if (label) img.title = label;
+  return img;
 }
 
-// static markup only; nothing from the dataset ever goes through innerHTML
-function pinButton(url: string, name: string): HTMLButtonElement {
-  const b = el("button", "pb");
-  b.type = "button";
-  b.dataset.u = url;
-  b.dataset.n = name;
-  b.dataset.k = canon(url);
-  setPinned(b, isPinned(url));
-  b.innerHTML = PIN_SVG;
-  return b;
+/** The words of a query, to highlight where they appear. */
+export function termsRe(term: string): RegExp | undefined {
+  const words = term.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+  if (!words.length) return undefined;
+  words.sort((a, b) => b.length - a.length);
+  return new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
 }
 
-export function setPinned(b: HTMLElement, on: boolean): void {
-  b.setAttribute("aria-pressed", String(on));
-  b.setAttribute("aria-label", (on ? "Unpin " : "Pin ") + b.dataset.n);
-  b.title = on ? "Remove from your sites" : "Keep on your home screen";
-}
-
-function badge(cls: string, title: string, svg: string): HTMLSpanElement {
-  const s = el("span", cls);
-  s.title = title;
-  s.setAttribute("role", "img");
-  s.setAttribute("aria-label", title);
-  s.innerHTML = svg;
-  return s;
-}
-
-function renderSeg(seg: string): Node {
-  const parts = seg.split(/\s*(?:,|\band\b)\s*/i).filter(Boolean);
-  if (parts.length && parts.every((p) => platformSvg(p, 13) || /^web$/i.test(p)) && parts.some((p) => platformSvg(p, 13))) {
-    const wrap = el("span", "plats");
-    wrap.title = seg;
-    wrap.setAttribute("aria-label", seg);
-    for (const p of parts) {
-      const svg = platformSvg(p, 13);
-      if (svg) {
-        const i = el("span", "plat");
-        i.title = p;
-        i.innerHTML = svg;
-        wrap.append(i);
-      } else {
-        wrap.append(el("span", "plat-txt", p));
-      }
-    }
-    return wrap;
-  }
-  return document.createTextNode(seg);
-}
-
-function extraAnchor(label: string, url: string): HTMLAnchorElement {
-  const svg = extraSvg(label, url, 14);
-  if (!svg) return anchor(url, "c", label);
-  const a = anchor(url, "c c-ico");
-  a.title = label;
-  a.setAttribute("aria-label", label);
-  a.innerHTML = svg;
-  return a;
-}
+export const marked = (text: string, re?: RegExp): (Node | string)[] =>
+  re ? text.split(re).map((part, i) => (i % 2 ? el("mark", "", part) : part)) : [text];
 
 /**
  * The parts of a description ("Movies / TV / 4K"). A line naming several sites ("fast / CLI, Cloudflare /
@@ -82,60 +38,45 @@ export function descParts(r: Pick<Row, "d" | "x">): string[] {
   const labels = new Set(r.x.map(([l]) => l.toLowerCase()));
   return r.d.split(/\s+\/\s+/).flatMap((part) => {
     const [head = "", ...rest] = part.split(" - ");
-    const echo = head.split(/\s*(?:,|\bor\b)\s*/i).every((n) => labels.has(n.toLowerCase()) && !platformSvg(n, 13));
+    // platform names are what the link runs on, even when an extra link is labelled the same
+    const echo = head.split(/\s*(?:,|\bor\b)\s*/i).every((n) => labels.has(n.toLowerCase()) && !/^(windows|mac|macos|linux|android|ios)$/i.test(n));
     if (!echo) return [part];
     return rest.length ? [rest.join(" - ")] : [];
   });
 }
 
-type RowOpts = {
-  /** show where the link goes */
-  host?: boolean;
-  /** description parts (lower-cased) every row of the list shares, said once above it instead */
-  omit?: ReadonlySet<string>;
-};
+/** An extra link: FMHY's logo where it has one, the label otherwise. */
+function extra(label: string, url: string, re?: RegExp): HTMLAnchorElement {
+  const svg = extraSvg(label, 16);
+  const a = anchor(url, svg ? "c ico" : "c");
+  if (svg) {
+    a.title = label;
+    a.setAttribute("aria-label", label);
+    a.innerHTML = svg;
+  } else a.append(...marked(label, re));
+  return a;
+}
 
-/** One link: name, FMHY marker, what it is, its extra links, and the pin button. */
-export function rowEl(r: Row, { host = false, omit }: RowOpts = {}): HTMLLIElement {
-  const li = el("li", "r");
-  const m = el("div", "m");
+export function lineEl(r: Row, re?: RegExp): HTMLLIElement {
+  const li = el("li", "ln");
+  if (r.f & F_TOP) li.append(emoji("top", 18, "Top pick by FMHY"));
+  else if (r.f & F_STAR) li.append(emoji("star", 18, "Starred by FMHY"));
+  if (r.f & F_INDEX) li.append(emoji("index", 18, "Index / Directory"));
 
-  const t = el("div", "t");
-  const a = anchor(r.u, "n", r.n);
-  a.dir = "auto";
-  if (r.h) a.title = r.h;
-  t.append(a);
-  if (r.f & F_TOP) t.append(badge("s", "Top pick by FMHY", star5Svg(13)));
-  else if (r.f & F_STAR) t.append(badge("s", "Starred by FMHY", starSvg(12)));
-  if (r.f & F_INDEX) t.append(badge("idx", "Index / Directory", indexSvg(12)));
-  m.append(t);
+  const name = anchor(r.u, "n");
+  name.dir = "auto";
+  if (r.h) name.title = r.h;
+  name.append(...marked(r.n, re));
+  li.append(name);
+  for (const [label, url] of r.a) li.append(", ", anchor(url, "c", label));
 
-  const parts = descParts(r).filter((p) => !omit?.has(p.toLowerCase()));
-  // a search hit with nothing to say says where FMHY lists it: same-named links are otherwise twins
-  if (host && !parts.length && !r.a.length && !r.x.length) parts.push(r.sb || r.sc);
-  if (parts.length || r.a.length || r.x.length) {
-    const body = el("div", "body");
-    if (parts.length) {
-      const d = el("span", "d");
-      d.dir = "auto";
-      parts.forEach((p, i) => {
-        if (i) d.append(el("span", "sep", " \u00b7 "));
-        d.append(renderSeg(p));
-      });
-      body.append(d);
-    }
-    if (r.a.length || r.x.length) {
-      const x = el("span", "x");
-      for (const [l, u] of r.a) x.append(anchor(u, "c", "Mirror " + l));
-      for (const [l, u] of r.x) x.append(extraAnchor(l, u));
-      body.append(x);
-    }
-    m.append(body);
+  const bits = descParts(r).map((p) => marked(p, re));
+  for (const [label, url] of r.x) {
+    // "2", "3": more of the thing named just before
+    const last = bits.at(-1);
+    if (last && /^\d+$/.test(label)) last.push(", ", anchor(url, "c", label));
+    else bits.push([extra(label, url, re)]);
   }
-
-  li.append(m);
-  // touch devices get no tooltip and no status bubble, so the destination has to be visible
-  if (host && r.h) li.append(el("span", "host", shortHost(r.h)));
-  li.append(pinButton(r.u, r.n));
+  bits.forEach((bit, i) => li.append(i ? " / " : " - ", ...bit));
   return li;
 }

@@ -1,238 +1,154 @@
 /**
- * A page's own view. Every FMHY heading is one short list: its picks first, the rest one tap away. Words
- * that every link in a list repeats are said once above it, so rows show only what tells them apart.
+ * A page, laid out as FMHY lays it out: every category on the left, every link of this one in the middle,
+ * "On this page" on the right. Nothing is folded away.
  */
-import { GROUPS, groupIndex } from "../shared/groups";
-import { fmtCount as fmt, PAGES } from "../shared/pages";
+import { fmtCount as fmt, NAV, NSFW_KEY, PAGES } from "../shared/pages";
 import type { PageData } from "../shared/types";
-import { groupSvg, searchSvg } from "../shared/svg";
-import { countOf } from "./catalog";
+import { visiblePages } from "./catalog";
 import { $, el } from "./dom";
-import { best, isPick, toTopics, type Row, type Topic } from "./model";
-import { descParts, rowEl } from "./render";
+import { isPick, toTopics } from "./model";
+import { emoji, lineEl } from "./render";
 import { prefs } from "./store";
 
-/** Links shown per list before "more". */
-const TOP = 5;
-
-/** Lists the reader opened stay open for the rest of the visit. */
-const opened = new Set<string>();
-let observer: IntersectionObserver | null = null;
-/** What the view on screen was built from */
+/** What the view on screen was built from, and the section its address last pointed at. */
 let built: { page: PageData; key: string } | undefined;
+let sec = "";
+/** Headings of the page on screen with their outline entries, for scroll marking. */
+let outline: { head: HTMLElement; link: HTMLElement }[] = [];
+let current: HTMLElement | undefined;
 
-type List = { box: HTMLElement; heading: string; rows: { el: HTMLElement; text: string }[]; key: string; more: HTMLButtonElement };
-type Sec = { box: HTMLElement; name: string; lists: List[] };
+const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start" });
 
-/** Description parts present in every row (lists of four or more). */
-function shared(rows: Row[]): string[] {
-  if (rows.length < 4) return [];
-  return descParts(rows[0]!).filter((p) => rows.every((r) => descParts(r).some((o) => o.toLowerCase() === p.toLowerCase())));
-}
-
-/** Show the first few, or everything that matches the filter. */
-function sync(l: List, terms: string[], headingHit: boolean): number {
-  const open = opened.has(l.key);
-  // never fold away a single row: the button would take the space it saves
-  const cut = l.rows.length <= TOP + 1 ? l.rows.length : TOP;
-  let visible = 0;
-  l.rows.forEach((r, i) => {
-    const show = terms.length ? headingHit || terms.every((t) => r.text.includes(t)) : open || i < cut;
-    r.el.hidden = !show;
-    if (show) visible++;
-  });
-  l.more.hidden = !!terms.length || cut === l.rows.length;
-  l.more.textContent = open ? "Show less" : `${fmt(l.rows.length - cut)} more`;
-  l.more.setAttribute("aria-expanded", String(open));
-  l.more.setAttribute("aria-label", `${open ? "Show fewer" : `Show all ${fmt(l.rows.length)}`} in ${l.heading}`);
-  l.box.hidden = !visible;
-  return visible;
-}
-
-function listEl(t: Topic, pageKey: string): List {
-  const rows = best(t.rows);
-  const common = shared(rows);
-  const omit = new Set(common.map((p) => p.toLowerCase()));
-  const heading = t.sb || t.sc;
-
-  const box = el("div", "topic");
-  box.id = t.id;
-  if (t.sb || common.length) {
-    const head = el("div", "topic-head");
-    if (t.sb) head.append(el("h4", "", t.sb));
-    if (common.length) head.append(el("span", "common", `All: ${common.join(" \u00b7 ")}`));
-    box.append(head);
+function sidebar(p: PageData): HTMLElement {
+  const nav = el("nav", "side");
+  nav.setAttribute("aria-label", "Categories");
+  const names = new Map(PAGES.map((x) => [x.k, x.n]));
+  // the adult page has a place here only once it is switched on
+  const adult = visiblePages().find((x) => x.nsfw);
+  if (adult) names.set(NSFW_KEY, adult.n);
+  for (const g of NAV) {
+    const box = el("div", "grp");
+    box.append(el("h2", "", g.n));
+    for (const k of g.n === "More" && adult ? [...g.pages, NSFW_KEY] : g.pages) {
+      const a = el("a");
+      a.href = `#${k}`;
+      if (k === p.k) a.setAttribute("aria-current", "page");
+      a.append(emoji(k, 17), names.get(k)!);
+      box.append(a);
+    }
+    nav.append(box);
   }
-  const ol = el("ol", "list");
-  const items = rows.map((r) => {
-    const li = rowEl(r, { omit });
-    ol.append(li);
-    return { el: li, text: `${r.n} ${r.d} ${r.h}`.toLowerCase() };
-  });
-  const more = el("button", "more");
-  more.type = "button";
-  box.append(ol, more);
-
-  const l: List = { box, heading, rows: items, key: `${pageKey}:${t.id}`, more };
-  more.addEventListener("click", () => {
-    if (!opened.delete(l.key)) opened.add(l.key);
-    sync(l, [], false);
-    // the button sits at the end of the list: bring the list back when it folds above the screen
-    if (!opened.has(l.key) && box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: "start" });
-  });
-  sync(l, [], false);
-  return l;
+  return nav;
 }
 
-const smooth = (): ScrollBehavior => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
-const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: smooth(), block: "start" });
-
-/** The section index: a rail beside the lists on wide screens, a sticky strip above them on narrow ones. */
-function sectionNav(label: string, secs: Sec[]): { nav: HTMLElement; markActive: (id: string) => void } {
-  const nav = el("nav", "jump");
-  nav.setAttribute("aria-label", label);
-  nav.hidden = secs.length < 2;
-  const buttons = secs.map((s, i) => {
-    const b = el("button", i ? "" : "active", s.name);
-    b.type = "button";
-    b.addEventListener("click", () => jump(s.box.id));
-    nav.append(b);
-    return b;
-  });
-  const markActive = (id: string) =>
-    buttons.forEach((b, i) => {
-      const on = secs[i]!.box.id === id;
-      b.classList.toggle("active", on);
-      // scroll the strip itself, never scrollIntoView: that would also scroll the page
-      if (on && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2, behavior: smooth() });
-    });
-  return { nav, markActive };
-}
-
-/** `shown`: the view is already on screen, so an unrelated re-route must not rebuild it under the reader. */
-export function showView(p: PageData, shown: boolean): void {
-  const key = `${location.hash} ${prefs.star} ${prefs.newTab}`;
-  if (shown && built?.page === p && built.key === key) return;
-  built = { page: p, key };
-
+/** The headings and their lists, in FMHY's order, and the outline of what was actually put on the page. */
+function article(p: PageData): { doc: HTMLElement; toc: HTMLElement } {
   const topics = toTopics([p])
     .map((t) => (prefs.star ? { ...t, rows: t.rows.filter(isPick) } : t))
     .filter((t) => t.rows.length);
 
-  const secs: Sec[] = [];
-  for (const t of topics) {
-    let s = secs.at(-1);
-    if (!s || s.name !== t.sc) {
-      const box = el("section", "sec");
-      box.id = `group-${secs.length}`;
-      if (t.sc !== p.n) box.append(el("h3", "", t.sc));
-      secs.push((s = { box, name: t.sc, lists: [] }));
-    }
-    const l = listEl(t, p.k);
-    s.lists.push(l);
-    s.box.append(l.box);
-  }
+  const doc = el("article", "doc");
+  const title = el("h1");
+  title.append(emoji(p.k, 30), p.n);
 
-  const gi = groupIndex(p.k);
-  $("view").dataset.i = String(gi);
-  const glyph = el("span", "gl");
-  glyph.innerHTML = groupSvg(gi, 26);
-  const text = el("div");
-  text.append(el("h2", "", p.n), el("p", "", `${fmt(countOf(p))} links`));
-  const title = el("div", "page-title");
-  title.append(glyph, text);
+  const toc = el("nav", "toc");
+  toc.setAttribute("aria-label", "On this page");
+  const toggle = el("button", "toc-t", "On this page");
+  toggle.type = "button";
+  toggle.setAttribute("popovertarget", "toc");
+  const links = el("div", "toc-l");
+  links.id = "toc";
+  links.popover = "auto";
+  links.addEventListener("toggle", () => current?.scrollIntoView({ block: "nearest" }));
+  toc.append(el("h2", "toc-h", "On this page"), toggle, links);
 
-  // tabs to the other pages of the same group; a page in no group (NSFW) has none
-  const group = GROUPS[gi]!;
-  const siblings = group.pages.includes(p.k) ? group.pages : [];
-  const sib = el("nav", "sib");
-  sib.setAttribute("aria-label", group.n);
-  sib.hidden = siblings.length < 2;
-  for (const k of siblings) {
-    const a = el("a", k === p.k ? "on" : "", PAGES.find((x) => x.k === k)!.n);
-    a.href = `#${k}`;
-    if (k === p.k) a.setAttribute("aria-current", "page");
-    sib.append(a);
-  }
-
-  const filter = el("label", "filter");
-  filter.innerHTML = searchSvg(18);
-  const input = el("input");
-  input.type = "search";
-  input.id = "cat-q";
-  input.placeholder = "Filter this page";
-  input.setAttribute("aria-label", `Filter ${p.n}`);
-  input.autocomplete = "off";
-  input.spellcheck = false;
-  filter.append(input);
-
-  const head = el("div", "page-head");
-  head.append(title, filter);
-
-  const none = el("p", "none");
-  none.hidden = true;
-  const everywhere = el("button", "btn", "Search all of FMHY and the web");
-  everywhere.type = "button";
-  everywhere.addEventListener("click", () => {
-    const q = $<HTMLInputElement>("q");
-    q.value = input.value;
-    q.dispatchEvent(new Event("input"));
-    q.focus();
-  });
-  none.append(el("span", "", "Nothing on this page matches."), everywhere);
-
-  const content = el("div", "page-lists");
-  content.append(...secs.map((s) => s.box), none);
-
-  const filterNow = () => {
-    const terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    let total = 0;
-    for (const s of secs) {
-      let visible = 0;
-      for (const l of s.lists) {
-        const headings = `${s.name} ${l.heading}`.toLowerCase();
-        visible += sync(l, terms, terms.length > 0 && terms.every((t) => headings.includes(t)));
-      }
-      s.box.hidden = !visible;
-      total += visible;
-    }
-    none.hidden = total > 0;
+  outline = [];
+  const heading = (tag: "h2" | "h3", id: string, text: string) => {
+    const head = el(tag, "", text);
+    head.id = id;
+    const link = el("a", tag === "h3" ? "deep" : "", text);
+    link.href = `#${p.k}?sec=${id}`;
+    link.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return; // the browser opens it elsewhere
+      e.preventDefault();
+      links.hidePopover();
+      // the address names the section, so it can be kept or shared, without a history entry per jump
+      sec = id;
+      history.replaceState(history.state, "", link.href);
+      jump(id);
+    });
+    links.append(link);
+    outline.push({ head, link });
+    return head;
   };
-  let timer = 0;
-  input.addEventListener("input", () => {
-    clearTimeout(timer);
-    timer = window.setTimeout(filterNow, 60);
-  });
-  input.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    e.stopPropagation();
-    if (!input.value) return input.blur();
-    input.value = "";
-    filterNow();
-  });
 
-  const { nav, markActive } = sectionNav(`Sections in ${p.n}`, secs);
-  const layout = el("div", "page-layout");
-  layout.append(nav, content);
-
-  observer?.disconnect();
-  observer = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) if (e.isIntersecting && !input.value) markActive(e.target.id);
-    },
-    { rootMargin: "-10% 0px -70% 0px" },
-  );
-  for (const s of secs) observer.observe(s.box);
-
-  $("view").replaceChildren(head, sib, layout);
-  scrollTo(0, 0);
-
-  // a topic opened from search results: unfold it and go there
-  const id = location.hash.match(/\?sec=(sec-[\d-]+)/)?.[1];
-  const hit = secs.flatMap((s) => s.lists).find((l) => l.box.id === id);
-  if (hit) {
-    opened.add(hit.key);
-    sync(hit, [], false);
-    hit.box.scrollIntoView({ block: "start" });
+  let count = 0;
+  let sections = 0;
+  let section = "";
+  const body: HTMLElement[] = [];
+  for (const t of topics) {
+    const at = t.id.split("-")[1]!;
+    if (at !== section) {
+      section = at;
+      sections++;
+      body.push(heading("h2", `sec-${at}`, t.sc));
+    }
+    if (t.sb) body.push(heading("h3", t.id, t.sb));
+    const list = el("ul");
+    list.append(...t.rows.map((r) => lineEl(r)));
+    count += t.rows.length;
+    body.push(list);
   }
+  toc.hidden = !outline.length;
+  doc.append(title, el("p", "lede", `${fmt(count)} links in ${sections} ${sections === 1 ? "section" : "sections"}`), ...body);
+  return { doc, toc };
+}
+
+/** Mark the outline entry of the heading last scrolled past. */
+function spy(): void {
+  let now = outline[0];
+  for (const o of outline) {
+    // headings stop just under the header (and the outline button, where it sits on top)
+    if (o.head.getBoundingClientRect().top > 130) break;
+    now = o;
+  }
+  if (!now || now.link === current) return;
+  current?.removeAttribute("aria-current");
+  current = now.link;
+  current.setAttribute("aria-current", "location");
+  // keep it in sight inside the outline, never by scrolling the page
+  const box = current.closest<HTMLElement>(".toc")!;
+  if (current.offsetTop < box.scrollTop || current.offsetTop > box.scrollTop + box.clientHeight - 40) box.scrollTop = current.offsetTop - box.clientHeight / 2;
+}
+addEventListener("scroll", () => !$("view").hidden && spy(), { passive: true });
+// an open dropdown would be stranded when the window widens and the list becomes a column
+matchMedia("(min-width:1100px)").addEventListener("change", () => document.getElementById("toc")?.hidePopover());
+
+/** `shown`: the view is already on screen, so an unrelated re-route must not rebuild it under the reader. */
+export function showView(p: PageData, shown: boolean): void {
+  const key = `${prefs.star} ${prefs.newTab} ${prefs.nsfw}`;
+  const asked = location.hash.match(/\?sec=(sec-[\d-]+)/)?.[1] ?? "";
+  if (shown && built?.page === p && built.key === key) {
+    if (asked && asked !== sec) jump(asked);
+    sec = asked;
+    return;
+  }
+  built = { page: p, key };
+  sec = asked;
+
+  const side = sidebar(p);
+  const { doc, toc } = article(p);
+  // outline first in the page: above the lists when narrow; the stylesheet puts it to their right when wide
+  const main = el("div", "body");
+  main.append(toc, doc);
+  const shell = el("div", "shell");
+  shell.append(side, main);
+  $("view").replaceChildren(shell);
+
+  scrollTo(0, 0);
+  const active = side.querySelector<HTMLElement>("[aria-current]");
+  if (active && active.offsetTop > side.clientHeight - 60) side.scrollTop = active.offsetTop - side.clientHeight / 2;
+  if (asked) jump(asked);
+  current = undefined;
+  spy();
 }

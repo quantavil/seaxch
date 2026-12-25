@@ -1,20 +1,7 @@
 import { createHash } from "node:crypto";
-import { PAGES, NSFW_KEY, NSFW_TITLE, fmtCount } from "../shared/pages";
-import { GROUPS } from "../shared/groups";
+import { PAGES, NAV, NSFW_KEY, NSFW_TITLE, fmtCount } from "../shared/pages";
 import { FAVICON_HOST } from "../shared/favicon";
-import {
-  FAVICON_SVG,
-  backSvg,
-  checkSvg,
-  closeSvg,
-  pencilSvg,
-  trashSvg,
-  markSvg,
-  searchSvg,
-  gearSvg,
-  chipInner,
-  groupSvg,
-} from "../shared/svg";
+import { FAVICON_SVG, checkSvg, closeSvg, pencilSvg, trashSvg, markSvg, searchSvg, gearSvg, chipInner } from "../shared/svg";
 import { ENGINES } from "../shared/engines";
 
 export type TemplateInput = {
@@ -23,25 +10,27 @@ export type TemplateInput = {
   counts: Record<string, number>;
   hasNsfw: boolean;
   font: string;
-  picks: Record<string, [string, string][]>;
+  emoji: string;
+  /** home grid, in order: a page and the names of its first sections */
+  grid: { k: string; subs: string[] }[];
 };
 
 const sha256 = (s: string) => "sha256-" + createHash("sha256").update(s).digest("base64");
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-const SEARCH_ICON = searchSvg(22);
+const SEARCH_ICON = searchSvg(18);
+const linkIcon = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>`;
 const FAVICON = "data:image/svg+xml," + encodeURIComponent(FAVICON_SVG);
 
 export function renderHtml(t: TemplateInput): string {
   const pageName = Object.fromEntries(PAGES.map((p) => [p.k, p.n]));
-  const picks = (k: string) => (t.picks[k] ?? []).map(([n, u]) => `<a href="${esc(u)}" rel="noopener noreferrer">${esc(n)}</a>`).join("");
-  const dir = (k: string) => `<li><a class="dir" id="t-${k}" href="#${k}">${esc(pageName[k]!)}</a><div class="pk">${picks(k)}</div></li>`;
-  // NSFW is opt-in but never invisible: when the build ships it, its link is always listed ("Off" until one tap turns it on)
-  const nsfwRow = `<li><a class="dir off" id="t-${NSFW_KEY}" href="#${NSFW_KEY}">${NSFW_TITLE} <i>Off</i></a></li>`;
-  const library = GROUPS.map(
-    (g, i) => `<div class="grp" data-i="${i}"><h3>${groupSvg(i, 18)}${esc(g.n)}</h3><ul>${g.pages.map(dir).join("")}${i === GROUPS.length - 1 && t.hasNsfw ? nsfwRow : ""}</ul></div>`,
-  ).join("");
-
+  const icon = (id: string) => `<img class="em" src="${t.emoji}#${id}" width="28" height="28" alt="">`;
+  const card = (k: string, name: string, subs: string, extra = "") =>
+    `<a class="cat${extra}" id="t-${k}" data-page="${k}" href="#${k}">${icon(k)}<b>${esc(name)}</b><span>${subs}</span></a>`;
+  // NSFW is opt-in but never invisible: when the build ships it, its card is always listed ("Off" until one tap turns it on)
+  const nsfw = t.hasNsfw ? card(NSFW_KEY, NSFW_TITLE, "<i>Off</i>", " off") : "";
+  const grid = t.grid.map((g) => card(g.k, pageName[g.k]!, esc(g.subs.join(", ")))).join("") + nsfw;
+  if (t.grid.length !== NAV.flatMap((g) => g.pages).length) throw new Error("home grid does not list every page");
   const totalLinks = Object.values(t.counts).reduce((a, b) => a + b, 0);
   const searchLabel = `Search your sites, ${fmtCount(totalLinks)} FMHY links, or the web`;
 
@@ -69,7 +58,8 @@ export function renderHtml(t: TemplateInput): string {
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#0f141b">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)" data-scheme="light">
+<meta name="theme-color" content="#1a1a1a" media="(prefers-color-scheme:dark)" data-scheme="dark">
 <title>Seaxch</title>
 <link rel="icon" href="${FAVICON}">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -81,14 +71,18 @@ export function renderHtml(t: TemplateInput): string {
 <link rel="preload" as="font" type="font/woff2" href="${t.font}" crossorigin>
 <link rel="modulepreload" href="${t.mainJs}">
 <style>${t.css}</style></head><body><main>
-<header class="top"><div class="lead"><a href="#" class="brand" aria-label="Seaxch home"><span class="mk">${markSvg(18)}</span><span class="brand-text">Seaxch</span></a><button type="button" id="hdr-back" class="back" aria-label="Back to home" title="Back" hidden>${backSvg(18)}</button></div><div class="bar" role="search"><div class="dock-input-inner">${SEARCH_ICON}<input id="q" type="search" placeholder="Search FMHY or the web" aria-label="${searchLabel}" role="combobox" aria-expanded="false" aria-controls="list" aria-autocomplete="list" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" dir="auto"><kbd class="slash" aria-hidden="true">/</kbd><button id="clr" type="button" aria-label="Clear search" hidden>${closeSvg(18)}</button></div><div class="dock-engine-row" id="dock-engines" role="group" aria-label="Search the web instead"><span class="dock-engine-label">Search the web</span>${chips}</div></div><a href="#settings" id="btn-settings" class="icon-btn" aria-label="Settings">${gearSvg(22)}</a></header>
-<p class="st" id="st" aria-live="polite" hidden></p>
-<ol class="list" id="list" role="listbox" aria-label="Search results" hidden></ol>
-<div id="more" hidden><button id="moreb" type="button" class="btn">Show more</button></div>
+<header class="top"><a href="#" class="brand" aria-label="Seaxch home" title="Home"><span class="mk">${markSvg(16)}</span><span class="brand-text">Seaxch</span></a><div class="bar" id="bar" role="search"><div class="panel" id="panel">
+<div class="field">${SEARCH_ICON}<input id="q" type="search" placeholder="Search ${fmtCount(totalLinks)} links or the web" aria-label="${searchLabel}" role="combobox" aria-expanded="false" aria-controls="list" aria-autocomplete="list" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" dir="auto"><kbd class="slash" aria-hidden="true">/</kbd><button id="lnk" type="button" aria-label="Copy a link to this search" title="Copy a link to this search" hidden>${linkIcon}</button><button id="clr" type="button" aria-label="Clear search" hidden>${closeSvg(18)}</button></div>
+<div class="dock-engine-row" id="dock-engines" role="group" aria-label="Search the web instead"><span class="dock-engine-label">Search the web</span>${chips}</div>
+<div class="meta"><p id="count"></p><button id="detail" type="button" class="btn" aria-pressed="true">Detailed view</button></div>
+<div class="fchips" id="fchips" role="group" aria-label="Filter results by category"></div>
+<div class="results" id="results"><p id="empty" hidden></p><div id="list" role="listbox" aria-label="Search results" hidden></div><div id="more" hidden><button id="moreb" type="button" class="btn">Show more</button></div></div>
+<div class="keys"><span><kbd>↑</kbd><kbd>↓</kbd> to navigate</span><span><kbd>←</kbd><kbd>→</kbd> to cycle matches</span><span><kbd>esc</kbd> to close</span><p id="st" aria-live="polite"></p></div>
+</div></div><a href="#settings" id="btn-settings" class="icon-btn" aria-label="Settings">${gearSvg(20)}</a></header>
 <section id="home">
-<div id="pins-sec" class="shelf" hidden><div class="sh"><h2 id="shelf-title">Your sites</h2><button id="edit" type="button" class="icon-act" aria-label="Edit your sites" title="Edit, remove or drag to reorder" aria-pressed="false"><span class="i-edit">${pencilSvg(16)}</span><span class="i-done">${checkSvg(16)}</span></button></div><div class="pins" id="pins"></div></div>
-<div id="recents-sec" class="lately" hidden><div class="sh"><h2>Recent</h2><button id="clr-recents" type="button" class="icon-act" aria-label="Clear recent links" title="Clear recent links">${trashSvg(16)}</button></div><div class="recents-row" id="recents-list"></div></div>
-<div class="browse"><nav class="lib" id="cats" aria-label="Library">${library}</nav></div>
+<div id="pins-sec" class="shelf" hidden><div class="sh"><h2>Your sites</h2><button id="edit" type="button" class="icon-act" aria-label="Edit your sites" title="Edit, remove or drag to reorder" aria-pressed="false"><span class="i-edit">${pencilSvg(16)}</span><span class="i-done">${checkSvg(16)}</span></button></div><div class="pins" id="pins"></div></div>
+<div id="recents-sec" class="recent" hidden><h2>Recent</h2><div class="recent-links" id="recents-list"></div><button id="clr-recents" type="button" class="icon-act" aria-label="Clear recent links" title="Clear recent links">${trashSvg(14)}</button></div>
+<nav class="cats" id="cats" aria-label="Library">${grid}</nav>
 </section>
 <section id="view" hidden></section>
 <section id="settings-view" class="settings-view" hidden></section>
@@ -111,8 +105,8 @@ export function manifest() {
     lang: "en",
     categories: ["utilities", "productivity"],
     shortcuts: [{ name: "Settings", short_name: "Settings", url: "./#settings" }],
-    background_color: "#0f141b",
-    theme_color: "#0f141b",
+    background_color: "#1a1a1a",
+    theme_color: "#1a1a1a",
     icons: [
       { src: "icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "icon-512.png", sizes: "512x512", type: "image/png" },

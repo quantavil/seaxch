@@ -7,57 +7,71 @@ Personal start page for the FMHY link directory. Static only, no framework, no a
 - `bun install` — Bun >= 1.4.2
 - `bun run build [--offline] [--no-nsfw] [--docs DIR] [--out DIR]` — parse pages, bundle, write `dist/`, enforce budgets
 - `bun run dev [port]` — serve `dist/` (`scripts/serve.ts`, default 8080)
-- `bun test` — parser, search, updater, NSFW, build, groups, pins, favicon
+- `bun test` — parser, search, updater, NSFW, build, navigation, pins, favicon
 - `bunx tsc --noEmit` — typecheck
 - `bun run docs` — download upstream pages to `.cache/docs`
-- `bun run e2e` — Playwright (TypeScript, `e2e/smoke.ts`) browser suite against `dist/`: five viewports, search, section view, Back, pins, NSFW opt-in, offline, phone stability. Build first; it serves `dist/` itself. One-time browser: `bunx playwright install chromium`
+- `bun run e2e` — Playwright (TypeScript, `e2e/smoke.ts`) browser suite against `dist/`: six viewports, search, category pages, the brand as the way home, pins, NSFW opt-in, offline, phone stability. Build first; it serves `dist/` itself. One-time browser: `bunx playwright install chromium`
+- `bun run check:live` — parse today's upstream pages and compare with `test/baseline.json`
 - `bunx knip` — unused files/exports/dependencies; keep it clean (also run `bunx tsc --noEmit --noUnusedLocals --noUnusedParameters`)
 
-## Design rules ("Signage", 2026-12)
+## Design rules (2026-12)
 
-1. A library with good signs: each of the 8 groups owns one hue and one glyph, which follow it from the home column to the answer card to the page header. Colour marks, it never fills a card.
-2. Home shows real destinations (three named sites under each page), not only category names.
-3. Orange means "act here" or "selected", nothing else. Surfaces separate by fill, never by shadow.
-4. Yours first: the reader's shelf and Recent outrank the directory in search and on the home screen.
-5. Answer, do not list: a job ("password manager") gets FMHY's own list for it as the one filled card; long lists fold to 5.
+The owner picked these from mocks. Do not redesign without new mocks.
 
-Tokens live at the top of `src/app/style.css`; `[data-i="0..7"]` sets a group's hue `--c`.
+1. It reads like FMHY: FMHY's dark ground (and its light theme), Inter, bold names, 8px between lines. Each category has its own accent (`HUE` in `pages.ts`); elsewhere it is FMHY blue. A change of screen fades up; no element travels between screens (the owner said no). The Signage redesign and several boxy or column layouts were rejected.
+2. One link is one line, written as FMHY writes it: `⭐ Name, 2 - tag / tag / link / logos`. No cards, rows or columns around links.
+3. Home is a start page: big search box, your sites, Recent, then a grid of every category naming its first three sections.
+4. A category page is FMHY's three columns: categories left, every link in the middle, "On this page" right. The header lines up with them as FMHY's does: brand over the sidebar, search starting over the lists. No folding, filters, per-line buttons or per-line site icons (the owner said no list-page features for now).
+5. Search is FMHY's overlay: one card per list, breadcrumb heading, matched words marked, category chips, pager, key hints.
+
+Tokens live at the top of `src/app/style.css`.
 
 ## Architecture
 
 - `src/shared/parse.ts` — tolerant FMHY markdown parser; invariant: every `](http` lands in one stats bucket
-- `src/shared/svg.ts` — central static SVG art; no emoji anywhere in `src/`. Brand marks: DDG needs `fill-rule="evenodd"`. Reddit dispatches to site-wide `reddit.com/search`
-- `src/build/template.ts` — SSR shell (header, shelf, Recent, library with home picks) + strict CSP
-- `src/shared/featured.ts` — the three sites named under each page on home; a name upstream drops is filled from `best()` at build
-- `src/shared/groups.ts` — `GROUPS` order is the hue and glyph order (`GROUP_ART` in `svg.ts`, `[data-i]` in CSS): change them together
-- Font: `@fontsource-variable/schibsted-grotesk` (latin), copied by `build.ts` to `dist/ui.<hash>.woff2` with its licence; `@font-face` is prepended there, not in style.css
-- `src/app/main.ts` — critical path ≤6KB gzip (prefs, shelf, Recent, `?q=`). Never import `svg.ts` or `groups.ts` from here: either drags every icon / group into `main.js`. `core.ts` (routing, events, boot) lazy-loads the dataset and views
-- `src/app/model.ts` — `Row`, `Topic` (one FMHY heading with its links), `best()` (🌟, then ⭐, then FMHY order)
+- `src/shared/svg.ts` — central static SVG art; no emoji characters anywhere in `src/`. Brand marks: DDG needs `fill-rule="evenodd"`. Reddit dispatches to site-wide `reddit.com/search`
+- `src/shared/pages.ts` — `PAGES`, FMHY's sidebar groups (`NAV`: home grid and page sidebar follow it) the Twemoji names (`EMOJI`) and accent hues (`HUE`). A new page goes in all four (`test/nav.test.ts` checks)
+- `src/build/sprite.ts` — packs those Twemoji (dev dependency, CC BY 4.0) into `dist/emoji.<hash>.svg`, used as `<img src="…#id">`; it costs the bundles nothing
+- `src/build/template.ts` — SSR shell (header with the search panel, shelf, Recent, category grid) + strict CSP
+- Font: `@fontsource-variable/inter` (latin), copied by `build.ts` to `dist/ui.<hash>.woff2` with its licence; `@font-face` is prepended there, not in style.css. The per-category `[data-page]{--h:…}` rules are appended there too, from `HUE`
+- `src/app/main.ts` — critical path ≤6KB gzip (prefs, shelf, Recent, `?q=`). Never import `svg.ts` from here: it drags every icon into `main.js`. `core.ts` (routing, events, boot) lazy-loads the dataset and views
+- `src/app/model.ts` — `Row`, `Topic` (one FMHY heading with its links), `best()` (🌟, then ⭐, then FMHY order), `squash()` (how names are compared)
 - `src/app/topics.ts` — heading search: light stemming, `SAME`/`RELATED` synonyms, `OPTIONAL` words that never veto, platform pages demoted unless asked. Tune with `test/topics.test.ts`
 - `src/app/search.ts` — uFuzzy over every link. The haystack includes section and sub-section names (without them "Bitwarden" never matches "password manager")
 - `src/app/yours.ts` — shelf + Recent matches; a `strong` one (name or host starts with the query) is preselected
-- `src/app/results.ts` — list order: Your sites, Best match (exact pick name), up to 3 topics (heading row + 3 picks), then links
-- `src/app/section-view.ts` — page view: one short list per heading, "N more", page filter, section rail/strip, `?sec=sec-N[-M]` deep link. Words shared by every row of a list are said once ("All: Movies · TV")
-- `src/app/render.ts` — the one link row (results and page view). `descParts` drops site names a row's own links already carry
-- `src/app/plate.ts` — icon plate for shelf, Recent and "Your sites" rows only. Letter monogram underneath, DuckDuckGo icon on top; Settings → Site icons turns it off. CSP `img-src` to that host is the only third-party allowance
+- `src/app/results.ts` — the overlay. Card order: Your sites, Suggestions, the list holding a spelled-out name, up to 3 topic lists (whole, picks first), then lists of single hits. ↑↓ steps by card (by line in the two short cards), ←→ through a card's lines only while one is selected
+- `src/app/section-view.ts` — page view: sidebar, every heading and line in FMHY's order, outline links with `aria-current` scroll marking (a column, or a popover when narrow), `?sec=sec-N[-M]` deep link (written with `replaceState`)
+- `src/app/render.ts` — the one line, shared by page view and overlay. `descParts` drops site names a line's own links already carry
+- `src/app/plate.ts` — icon plate for the shelf and the "Your sites" card only. Letter monogram underneath, DuckDuckGo icon on top; Settings → Site icons turns it off. CSP `img-src` to that host is the only third-party allowance
 
 ## Conventions
 
-- Home picks are server-rendered anchors: `main.ts` gives them the new-tab setting and records them in Recent. On touch they are preview text and the whole entry opens the page
-- The gear and the brand clear a typed query, or the results would win the route
+- The address picks the screen; a query only lays the overlay over it (`body.q`). Closing it leaves the screen and scroll as they were
+- The search input never moves in the DOM: CSS turns `.panel` into the overlay around it (moving it would drop focus and IME composition)
+- The gear and the brand clear a typed query, or the overlay would stay on top
 - `favicon.ts` `NO_ICON`: hosts where DuckDuckGo answers with a placeholder keep the letter tile
 - No `innerHTML` with dataset; static SVGs only via `src/shared/svg.ts`. No inline `style=""` (CSP)
-- Enter: the selected row, else the first enabled web engine. The only automatic selection is a `strong` shelf/Recent match. Results render synchronously before Enter or arrows act (`flush`), so a fast typist never acts on the old query. External queries are never recorded in Recent
+- Enter: the selected line, else the first enabled web engine. The only automatic selection is a `strong` shelf/Recent match. Results render synchronously before Enter or arrows act (`flush`), so a fast typist never acts on the old query. External queries are never recorded in Recent
 - External search dispatch: the web chips (only while there is a query) and Enter. Engines live in `src/shared/engines.ts`; suggestions are opt-in JSONP (Google, Yandex)
-- Shelf: `prefs.own` false means "showing the starter set, nothing stored"; the first change copies the 10 starters into pins so they never vanish. Pins keep insertion order, drag to reorder only in edit mode, never click-ranked. `Alt+1..9` opens the nth tile. No on-tile numbering. Add tile always last
+- Shelf: `prefs.own` false means "showing the starter set, nothing stored"; the first change copies the 10 starters into pins so they never vanish. Pins are `[url, name]` in insertion order, drag to reorder only in edit mode; clicks are not counted. `Alt+1..9` opens the nth tile. No on-tile numbering. Add tile always last, and it is the only way to add a site
 - Links open in the same tab by default (it is a home page); Ctrl/⌘-click or the setting for new tabs. `ev: 2` in stored prefs marks a deliberate `newTab`
-- The star shapes mean FMHY picks only; "keep on home screen" is a bookmark ribbon
-- Back: one icon-only `#hdr-back` beside the brand, on page view and settings. No labels, no in-page back buttons
-- NSFW is opt-in but never invisible: the library lists "NSFW · Off" when the build ships it; one tap turns it on and opens it; Settings turns it off
-- No keyboard-shortcuts button or dialog, no "Start from a need" pills (the owner rejected both)
+- Star icons mean FMHY picks only
+- No back button: the brand is the way home (the owner's call). Escape still steps back
+- Settings has no search box; `/` or Ctrl+K there goes home to it
+- Autofocus the box only on home: on a page the arrows and space must scroll
+- No `scroll-padding` on `html`: it stacks on the headings' `scroll-margin` and scrolls the page while typing in the sticky header
+- Don't reuse the header's class names (`top`, `bar`) on other elements
+- NSFW is opt-in but never invisible: the home grid lists it as "Off" when the build ships it; one tap turns it on and opens it; Settings turns it off
+- No keyboard-shortcuts button or dialog (the overlay's key hints are FMHY's footer, asked for), no "Start from a need" pills (the owner rejected both)
 - `main` uses `overflow-x:clip`, never `hidden` (hidden breaks `position:sticky`)
-- Phones (≤639px): search box docked at the bottom with `interactive-widget=resizes-content`; shelf 5 per row
-- Light `--mut` stays ≥4.5:1; touch targets 44px via the `pointer:coarse` block
+- Phones (≤639px): search box docked at the bottom with `interactive-widget=resizes-content`; overlay is full screen with the box at the bottom; shelf 4 per row
+- "On this page" stays a column down to 1100px, so a browser with a side tab bar keeps it: under 1440px the columns and gutters tighten first. Below that it is a right-aligned button in its own bar, opening a native popover (positioned by hand: Firefox lacks anchor positioning); below 960px the sidebar is gone and home is the way between categories
+- A popover owns Escape, and `route()` closes it so it never floats over the search
+- Both themes are one set of `light-dark()` tokens; Settings forces one through `color-scheme`. Layout sizes are `--head`, `--sub`, `--side-w`, `--toc-w`, `--gutter`
+- Accent: `[data-page]` swaps `--a` for the category's hue (body on a page, home cards, search cards). Its two lightness values keep text ≥4.5:1 on every ground; recheck contrast if they change
+- A new screen fades up with a CSS animation under `body.moved` (set on the first screen change, so first paint is not delayed), never for reduced motion. Do not use view transitions: clicks and drags are swallowed while one runs, even with `pointer-events:none` on `::view-transition`
+- `body.away` is any non-home screen, `body.paged` a category page
+- `--mut` stays ≥4.5:1; touch targets 44px via the `pointer:coarse` block (headless browsers may report a coarse pointer: screenshot with Playwright, not agent-browser, to see the mouse layout)
 - Counts are `en-US` (`fmtCount`) so server and client print the same
 - The service worker is cache-first; `main.ts` reloads once on `controllerchange`, never while the box has text. The IndexedDB name `fmhy-home` is data, not branding
 - Service worker precache stores `plain()` copies (a redirected response is refused for navigations)

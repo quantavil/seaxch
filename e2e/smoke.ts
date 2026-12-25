@@ -23,6 +23,7 @@ const SIZES = [
   ["mobile", 360, 800, true],
   ["tablet-p", 768, 1024, true],
   ["tablet-l", 1024, 768, true],
+  ["laptop-side-tabs", 1270, 800, false],
   ["laptop", 1366, 768, false],
   ["desktop", 1920, 1080, false],
 ] as const;
@@ -39,7 +40,7 @@ try {
     pg.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errs.push(m.text()); });
     pg.on("pageerror", (e) => errs.push(String(e)));
     await pg.goto(BASE);
-    await pg.waitForSelector("#cats .dir");
+    await pg.waitForSelector("#cats .cat");
     await pg.waitForTimeout(800);
     check(`${name}: layout viewport is the device width`, (await pg.evaluate(() => innerWidth)) === w);
     check(`${name}: no horizontal overflow`, await noOverflow(pg));
@@ -49,22 +50,51 @@ try {
     const box = (await pg.locator(".bar").boundingBox())!;
     if (w < 640) {
       check(`${name}: search bar docked at the bottom`, box.y + box.height > h - 8, box);
-      const lefts = await pg.evaluate(() => new Set([...document.querySelectorAll(".grp")].map((g) => Math.round(g.getBoundingClientRect().x))).size);
-      check(`${name}: library groups stack`, lefts === 1, lefts);
+      const lefts = await pg.evaluate(() => new Set([...document.querySelectorAll(".cat")].map((g) => Math.round(g.getBoundingClientRect().x))).size);
+      check(`${name}: categories stack`, lefts === 1, lefts);
     } else {
-      check(`${name}: search bar sits in the header`, box.y < 260, box);
-      if (w >= 1100) check(`${name}: search bar is centred`, Math.abs(box.x + box.width / 2 - w / 2) < 3, box);
+      check(`${name}: search box leads the home screen`, box.y < 260, box);
+      check(`${name}: search bar is centred`, Math.abs(box.x + box.width / 2 - (await pg.evaluate(() => { const r = document.querySelector("main")!.getBoundingClientRect(); return r.x + r.width / 2; }))) < 3, box);
     }
-    if (touch) check(`${name}: library links are tap-sized`, (await pg.locator(".dir").first().boundingBox())!.height >= 43.5);
+    if (touch) check(`${name}: category links are tap-sized`, (await pg.locator(".cat").first().boundingBox())!.height >= 43.5);
+    check(`${name}: category icons load`, await pg.evaluate(() => [...document.querySelectorAll<HTMLImageElement>(".cat img")].every((i) => i.complete && i.naturalWidth > 0)));
     await pg.locator("#q").click();
     await pg.keyboard.type("anime", { delay: 15 });
     await pg.waitForTimeout(400);
-    check(`${name}: results shown`, (await pg.locator("#list li").count()) > 5);
+    check(`${name}: results shown`, (await pg.locator("#list .ln").count()) > 5);
     if (w < 640) {
       const after = (await pg.locator(".bar").boundingBox())!;
       check(`${name}: bar stays docked while searching`, Math.abs(after.y + after.height - (box.y + box.height)) < 8, after);
     }
     check(`${name}: no overflow with results`, await noOverflow(pg));
+    const panel = (await pg.locator("#panel").boundingBox())!;
+    check(`${name}: the overlay fits the screen`, panel.y >= 0 && panel.y + panel.height <= h + 1 && panel.x >= 0 && panel.x + panel.width <= w + 1, panel);
+    // a category page at this size
+    await pg.fill("#q", "");
+    await pg.waitForTimeout(200);
+    await pg.goto(`${BASE}#ai`);
+    await pg.waitForSelector("#view .doc h2");
+    check(`${name}: category page does not overflow`, await noOverflow(pg));
+    check(`${name}: categories are on the left only when there is room`, (await pg.locator("#view .side").isVisible()) === w >= 960);
+    const doc = (await pg.locator("#view .doc").boundingBox())!;
+    const toc = (await pg.locator("#view .toc").boundingBox())!;
+    check(`${name}: "On this page" is right of the lists, or folded above them`, w >= 1100 ? toc.x > doc.x + doc.width : toc.y < doc.y && !(await pg.locator(".toc-l").isVisible()), { doc, toc });
+    if (w >= 960) {
+      const field = (await pg.locator("#bar .field").boundingBox())!;
+      const side = (await pg.locator("#view .side").boundingBox())!;
+      check(`${name}: the search box starts where the lists' column does`, Math.abs(field.x - (side.width + (w < 1440 ? 20 : 32))) < 2, { field, side });
+    }
+    if (w < 1100) {
+      const button = (await pg.locator("#view .toc-t").boundingBox())!;
+      const gap = toc.x + toc.width - (button.x + button.width);
+      check(`${name}: "On this page" sits at the right`, Math.abs(gap - (w < 640 ? 16 : 20)) < 3, { toc, button });
+      await pg.click("#view .toc-t");
+      const menu = (await pg.locator("#toc").boundingBox())!;
+      check(`${name}: the outline drops down inside the screen`, menu.y > button.y && menu.x >= 0 && menu.x + menu.width <= w && menu.y + menu.height <= h, menu);
+      await pg.keyboard.press("Escape");
+      check(`${name}: Escape closes the outline and stays on the page`, !(await pg.locator("#toc").isVisible()) && (await pg.evaluate(() => location.hash)) === "#ai");
+    }
+    check(`${name}: category page has no console errors`, errs.length === 0, errs);
     await ctx.close();
   }
 
@@ -80,7 +110,7 @@ try {
   });
   const opened = () => pg.evaluate(() => (window as any).__opened as string[]);
   await pg.goto(BASE);
-  await pg.waitForSelector("#cats .dir");
+  await pg.waitForSelector("#cats .cat");
   await pg.waitForTimeout(800);
   check("dock: Google is the first chip", (await pg.locator(".dock-chip").first().getAttribute("data-key")) === "g");
 
@@ -88,23 +118,49 @@ try {
   await pg.waitForTimeout(300);
   check("search: Library Genesis found", /libgen|library genesis/i.test(await pg.innerText("#list")));
   // Enter searches the web with the first engine; nothing is pre-selected, no "Top hit"
-  check("search: no row is pre-selected", (await pg.locator("#list .r.on").count()) === 0 && (await pg.locator(".tag", { hasText: "Top hit" }).count()) === 0);
+  check("search: no line is pre-selected", (await pg.locator("#list .ln.on").count()) === 0);
+  check("search: the typed word is marked", /libgen/i.test((await pg.locator("#list mark").first().innerText())));
   check("search: the status line says what Enter does", /Enter searches Google/.test(await pg.innerText("#st")));
   await pg.keyboard.press("Enter");
   check("search: Enter on typed text searches Google", (await opened()).at(-1) === "https://www.google.com/search?q=libgen", await opened());
-  check("search: an external query is never recorded in Lately", !(await pg.evaluate(() => localStorage.getItem("fh1") ?? "")).includes("google.com"));
+  check("search: an external query is never recorded in Recent", !(await pg.evaluate(() => localStorage.getItem("fh1") ?? "")).includes("google.com"));
   await pg.fill("#q", "bitwarden");
   await pg.waitForTimeout(300);
   await pg.keyboard.press("ArrowDown");
-  check("search: ArrowDown selects the first hit", (await pg.locator("#list .r.on").count()) === 1);
-  const hitUrl = await pg.locator("#list .r.on a.n").getAttribute("href");
+  check("search: ArrowDown selects the first card", (await pg.locator("#list .ln.on").count()) === 1 && (await pg.locator("#list .card.on").count()) === 1);
+  const hitUrl = await pg.locator("#list .ln.on a.n").getAttribute("href");
   await pg.keyboard.press("Enter");
   check("search: Enter on a selected hit opens it", (await opened()).at(-1) === hitUrl, await opened());
   await pg.keyboard.press("ArrowUp");
-  check("search: ArrowUp from the first hit returns to the typed text", (await pg.locator("#list .r.on").count()) === 0);
+  check("search: ArrowUp from the first card returns to the typed text", (await pg.locator("#list .ln.on").count()) === 0);
   await pg.fill("#q", "zzqxjw");
   await pg.waitForTimeout(300);
-  check("search: no match leaves no list (the chips and Enter are the way out)", (await pg.locator("#list li").count()) === 0 && /Nothing in FMHY matches/.test(await pg.innerText("#st")));
+  check("search: no match says so (the chips and Enter are the way out)", (await pg.locator("#list .ln").count()) === 0 && /Nothing in FMHY matches/.test(await pg.innerText("#empty")));
+
+  // the overlay: category chips, several cards, stepping through one card's lines
+  await pg.fill("#q", "torrent");
+  await pg.waitForTimeout(300);
+  check("overlay: cards are headed by where FMHY keeps them", (await pg.locator("#list .card .crumb .pg").count()) > 3);
+  const chip = pg.locator("#fchips .fchip").first();
+  const chipName = (await chip.innerText()).replace(/\s*\d+$/, "").trim();
+  await chip.click();
+  const shownPages = await pg.locator("#list .card .crumb .pg").allInnerTexts();
+  check("overlay: a category chip keeps only that category", shownPages.length > 0 && shownPages.every((t) => t === chipName), { chipName, shownPages });
+  check("overlay: the cursor stays in the box", (await pg.evaluate(() => document.activeElement?.id)) === "q");
+  await chip.click();
+  await pg.keyboard.press("ArrowDown");
+  const firstLine = await pg.locator("#list .ln.on a.n").getAttribute("href");
+  await pg.keyboard.press("ArrowRight");
+  check("overlay: → steps to the card's next line", (await pg.locator("#list .ln.on a.n").getAttribute("href")) !== firstLine && /^2\//.test(await pg.locator("#list .card.on .at").innerText()));
+  await pg.keyboard.press("ArrowLeft");
+  check("overlay: ← steps back", (await pg.locator("#list .ln.on a.n").getAttribute("href")) === firstLine);
+  await pg.click("#detail");
+  check("overlay: compact view shows headings only", (await pg.locator("#list .card:not(.flat) .ln").count()) === 0 && (await pg.locator("#list .card .num").count()) > 3);
+  await pg.click("#detail");
+  check("overlay: detailed view brings the lines back", (await pg.locator("#list .card:not(.flat) .ln").count()) > 3);
+  await pg.mouse.click(8, 400);
+  check("overlay: a click beside it closes it", (await pg.inputValue("#q")) === "" && !(await pg.locator("#list").isVisible()));
+
   await pg.fill("#q", "libgen");
   await pg.waitForTimeout(300);
   await pg.keyboard.press("Escape");
@@ -114,33 +170,42 @@ try {
   // topics answer a job with FMHY's own list
   await pg.fill("#q", "password manager");
   await pg.waitForTimeout(300);
-  check("topic: the list is named", /Password Managers/.test(await pg.locator("#list .topic-row").first().innerText()));
-  check("topic: its picks are right there", /Bitwarden/.test(await pg.innerText("#list")));
-  await pg.locator("#list .topic-row").first().click();
-  await pg.waitForSelector("#view h2");
-  check("topic: the heading row opens that list on its page", /^#internet-tools\?sec=sec-/.test(await pg.evaluate(() => location.hash)) && (await pg.inputValue("#q")) === "");
+  check("topic: the list is named", /Password Managers/.test(await pg.locator("#list .card .crumb").first().innerText()));
+  check("topic: its picks are right there", /Bitwarden/.test(await pg.locator("#list .card").first().innerText()));
+  await pg.locator("#list .card .crumb").first().click();
+  await pg.waitForSelector("#view h1");
+  await pg.waitForTimeout(200);
+  check("topic: the card heading opens that list on its page", /^#internet-tools\?sec=sec-/.test(await pg.evaluate(() => location.hash)) && (await pg.inputValue("#q")) === "");
   const id = await pg.evaluate(() => location.hash.split("sec=")[1]!);
-  check("topic: the list arrives unfolded and on screen", (await pg.locator(`#${id} .more`).getAttribute("aria-expanded")) === "true" && (await pg.locator(`#${id}`).evaluate((e) => e.getBoundingClientRect().top < innerHeight / 2)));
+  const headTop = await pg.locator(`#${id}`).evaluate((e) => e.getBoundingClientRect().top);
+  check("topic: the list arrives under the header", headTop >= 50 && headTop < 300, headTop);
 
-  // page view: short lists, more on demand, filter
+  // page view: every link, FMHY's columns, an outline that follows
   await pg.goto(`${BASE}#video`);
-  await pg.waitForSelector("#view .topic");
-  const first = pg.locator("#view .topic").first();
-  check("page: a list starts with five links", (await first.locator(".r:visible").count()) === 5);
-  await first.locator(".more").click();
-  check("page: more shows the rest", (await first.locator(".r:visible").count()) > 20);
-  await pg.fill("#cat-q", "cinecat");
-  await pg.waitForTimeout(250);
-  check("page: the filter finds a link", (await pg.locator("#view .r:visible").count()) >= 1 && /Cinecat/.test(await pg.innerText("#view .page-lists")));
-  await pg.fill("#cat-q", "zzqxjw");
-  await pg.waitForTimeout(250);
-  check("page: no match offers to search everything", await pg.isVisible("#view .none"));
+  await pg.reload();
+  await pg.waitForSelector("#view .doc ul");
+  await pg.waitForTimeout(300);
+  check("page: a page opened directly leaves the keys to scrolling", (await pg.evaluate(() => document.activeElement?.id)) !== "q");
+  const counts = await pg.evaluate(() => ({ lines: document.querySelectorAll("#view .doc .ln").length, lede: document.querySelector("#view .lede")!.textContent! }));
+  check("page: every link is on the page, none folded away", counts.lines > 500 && counts.lede.startsWith(counts.lines.toLocaleString("en-US")), counts);
+  check("page: the current category is marked in the pane", /Movies/.test(await pg.locator("#view .side [aria-current]").innerText()));
+  const entry = pg.locator("#view .toc-l a").nth(5);
+  await entry.click();
+  await pg.waitForTimeout(300);
+  check("page: an outline entry jumps there and names it in the address", /^#video\?sec=sec-/.test(await pg.evaluate(() => location.hash)) && (await entry.getAttribute("aria-current")) === "location", await entry.getAttribute("aria-current"));
+  const at = await pg.evaluate(() => scrollY);
+  await pg.fill("#q", "vlc");
+  await pg.waitForTimeout(300);
+  check("page: searching lays over the page", (await pg.locator("#panel .card").count()) > 0 && (await pg.locator("#view").isVisible()));
+  await pg.keyboard.press("Escape");
+  await pg.waitForTimeout(200);
+  check("page: closing the search leaves you where you were", (await pg.evaluate(() => scrollY)) === at, { at });
   await pg.goto(`${BASE}#`);
 
   // your own sites win Enter
   await pg.fill("#q", "you");
   await pg.waitForTimeout(300);
-  check("yours: the shelf site is selected", /YouTube/.test(await pg.innerText("#list .r.on")) && /Enter opens YouTube/.test(await pg.innerText("#st")));
+  check("yours: the shelf site is selected", /YouTube/.test(await pg.innerText("#list .ln.on")) && /Enter opens YouTube/.test(await pg.innerText("#st")));
   await pg.keyboard.press("Enter");
   check("yours: Enter opens it", (await opened()).at(-1) === "https://www.youtube.com/", await opened());
   await pg.fill("#q", "");
@@ -150,61 +215,60 @@ try {
   await pg.fill("#q", "");
   await pg.waitForTimeout(200);
 
-  // the gear and the brand lead away from the results
-  await pg.fill("#q", "libgen");
-  await pg.waitForTimeout(300);
+  // `/` and Escape from anywhere
+  await pg.locator("#btn-settings").focus();
+  await pg.keyboard.press("/");
+  check("keys: / puts the cursor in the box", (await pg.evaluate(() => document.activeElement?.id)) === "q");
   await pg.click("#btn-settings");
-  await pg.waitForTimeout(300);
-  check("header: the gear opens Settings while a query is typed", (await pg.isVisible("#settings-view")) && (await pg.inputValue("#q")) === "");
+  await pg.waitForSelector(".settings-view h1");
+  check("header: the gear opens Settings", await pg.isVisible("#settings-view"));
+  check("settings: no search box", !(await pg.isVisible("#q")));
+  await pg.keyboard.press("/");
+  check("settings: / goes home to the search box", (await pg.isVisible("#home")) && (await pg.evaluate(() => document.activeElement?.id)) === "q");
+  await pg.click("#btn-settings");
+  await pg.waitForSelector(".settings-view h1");
   await pg.click(".brand");
   await pg.waitForTimeout(300);
-  await pg.fill("#q", "libgen");
-  await pg.waitForTimeout(300);
-  await pg.click(".brand");
-  await pg.waitForTimeout(300);
-  check("header: the brand goes home while a query is typed", (await pg.isVisible("#home")) && (await pg.inputValue("#q")) === "");
+  check("header: the brand goes home", await pg.isVisible("#home"));
 
-  // a site named on the home screen counts as opened
-  await pg.route("**/*", (route) => (route.request().url().startsWith(BASE) ? route.fallback() : route.fulfill({ contentType: "text/html", body: "stub" })));
-  const pick = pg.locator(".pk a").first();
+  // a link opened from a page counts as opened
+  await pg.goto(`${BASE}#ai`);
+  await pg.waitForSelector("#view .doc .ln a.n");
+  const pick = pg.locator("#view .doc .ln a.n").first();
   const picked = (await pick.innerText()).trim();
+  await pg.route("**/*", (route) => (route.request().url().startsWith(BASE) ? route.fallback() : route.fulfill({ contentType: "text/html", body: "stub" })));
+  await pg.context().route("https://chat.deepseek.com/**", (route) => route.fulfill({ contentType: "text/html", body: "stub" }));
   await pick.click();
   await pg.waitForTimeout(300);
   await pg.goto(BASE);
-  await pg.waitForSelector("#recents-list .lrow");
-  check("home: a pick under a page lands in Recent", (await pg.innerText("#recents-list")).includes(picked), await pg.innerText("#recents-list"));
+  await pg.waitForSelector("#recents-list .recent-link");
+  check("home: a link opened from a page lands in Recent", (await pg.innerText("#recents-list")).includes(picked), await pg.innerText("#recents-list"));
   await pg.unroute("**/*");
+  for (const p of pg.context().pages()) if (p !== pg) await p.close();
 
-  // section view, in-header Back, scroll memory
+  // section view, the brand as the way home, scroll memory
   await pg.evaluate(() => scrollTo(0, 120));
   await pg.click("#t-ai");
-  await pg.waitForSelector("#view h2");
-  check("section: hash routing", (await pg.evaluate(() => location.hash)) === "#ai" && /Artificial/.test(await pg.innerText("#view h2")));
-  check("section: rows listed", (await pg.locator("#view .r").count()) > 3);
-  check("section: icon-only Back button is visible", await pg.isVisible("#hdr-back"));
-  check("section: Back has no text", ((await pg.innerText("#hdr-back")).trim()) === "");
-  await pg.click("#hdr-back");
+  await pg.waitForSelector("#view h1");
+  check("section: hash routing", (await pg.evaluate(() => location.hash)) === "#ai" && /Artificial/.test(await pg.innerText("#view h1")));
+  check("section: lines listed", (await pg.locator("#view .ln").count()) > 3);
+  await pg.click(".brand");
   await pg.waitForTimeout(300);
-  check("section: Back returns home", (await pg.isVisible("#home")) && !(await pg.isVisible("#hdr-back")));
+  check("section: the brand leads home", (await pg.isVisible("#home")) && !(await pg.isVisible("#view")));
   check("section: home scroll position is restored", Math.abs((await pg.evaluate(() => scrollY)) - 120) < 4, await pg.evaluate(() => scrollY));
 
   // pinning
   const tiles = () => pg.locator("#pins a.pin").count();
   const starters = await tiles();
-  await pg.fill("#q", "ublock origin");
-  await pg.waitForTimeout(300);
-  await pg.locator("#list .pb[aria-pressed=false]").first().click();
-  await pg.fill("#q", "");
-  await pg.waitForTimeout(200);
+  await pg.click("#pins .add");
+  await pg.locator(".bm input").first().fill("ublockorigin.com");
+  await pg.locator(".bm input").nth(1).fill("uBlock");
+  await pg.click(".bm-save");
   check("pin: added after the starter sites, which stay", (await tiles()) === starters + 1);
   await pg.reload();
   await pg.waitForSelector("#pins a.pin");
   const mine = pg.locator("#pins a.pin").last();
   check("pin: survives reload", /^ublock/i.test(await mine.locator(".lb").innerText()));
-  await mine.evaluate((a) => a.addEventListener("click", (e) => e.preventDefault()));
-  await mine.click();
-  const prefs = JSON.parse((await pg.evaluate(() => localStorage.getItem("fh1")))!);
-  check("pin: click count is tracked", prefs.pins.at(-1)[2] === 1, prefs.pins);
   await pg.click("#edit");
   await pg.locator("#pins .rm").last().click();
   check("pin: removable in edit mode", (await tiles()) === starters);
@@ -212,19 +276,19 @@ try {
 
   // NSFW: always listed, off until one tap
   const nsfw = pg.locator("#t-nsfw");
-  check("nsfw: row is visible in Browse everything while off", (await nsfw.isVisible()) && /Off/.test(await nsfw.innerText()));
+  check("nsfw: card is listed on home while off", (await nsfw.isVisible()) && /Off/.test(await nsfw.innerText()));
   check("nsfw: off row leaks no adult site names", !/HQPorner/i.test(await nsfw.innerText()));
   check("nsfw: off row leaks no names in the page source either", !/HQPorner/i.test(await (await pg.request.get(pg.url().split("#")[0]!)).text()));
   await pg.fill("#q", "hqporner");
   await pg.waitForTimeout(300);
-  check("nsfw: search finds nothing adult while off", (await pg.locator("#list .r:not(.ext-row)").count()) === 0);
+  check("nsfw: search finds nothing adult while off", (await pg.locator("#list .ln:not(.sg)").count()) === 0);
   await pg.fill("#q", "");
   await nsfw.click();
-  await pg.waitForSelector("#view h2");
-  check("nsfw: one tap turns it on and opens the section", (await pg.evaluate(() => location.hash)) === "#nsfw" && (await pg.locator("#view .r").count()) > 10);
+  await pg.waitForSelector("#view h1");
+  check("nsfw: one tap turns it on and opens the section", (await pg.evaluate(() => location.hash)) === "#nsfw" && (await pg.locator("#view .ln").count()) > 10);
   await pg.goto(BASE);
   await pg.reload();
-  await pg.waitForSelector("#cats .dir");
+  await pg.waitForSelector("#cats .cat");
   await pg.waitForTimeout(800);
   check("nsfw: stays on after reload", !/Off/.test(await pg.locator("#t-nsfw").innerText()));
   await pg.goto(`${BASE}#settings`);
@@ -289,20 +353,20 @@ try {
   await pg.goto(`${BASE}#`);
   await pg.fill("#q", "libgen");
   await pg.waitForSelector("#list .sg");
-  check("suggest: rows appear above the hits", (await pg.locator("#list .sg").count()) === 2 && /^suggestions/i.test(await pg.locator("#list li").first().innerText()) && (await pg.locator("#list li.lbl").count()) === 2);
+  check("suggest: their card sits above FMHY's", (await pg.locator("#list .sg").count()) === 2 && /^suggestions/i.test(await pg.locator("#list .card").first().innerText()));
   await pg.keyboard.press("ArrowDown");
   await pg.keyboard.press("Enter");
   check("suggest: Enter on a suggestion searches it", (await opened()).at(-1) === "https://www.google.com/search?q=libgen%20mirror", await opened());
   await pg.evaluate(() => { const o = JSON.parse(localStorage.getItem("fh1")!); o.suggest = ""; localStorage.setItem("fh1", JSON.stringify(o)); });
   await pg.reload();
-  await pg.waitForSelector("#cats .dir");
+  await pg.waitForSelector("#cats .cat");
 
   // ---------- as a home page: same tab by default, and `?q=` for the address bar ----------
   const hctx = await browser.newContext({ serviceWorkers: "block" });
   const hp = await hctx.newPage();
   await hp.route("https://www.google.com/**", (route) => route.fulfill({ contentType: "text/html", body: "stub" }));
   await hp.goto(`${BASE}?q=password%20manager`);
-  await hp.waitForSelector("#list .topic-row");
+  await hp.waitForSelector("#list .card");
   check("?q=: the query is searched and leaves the address", (await hp.inputValue("#q")) === "password manager" && !hp.url().includes("?q="), hp.url());
   await hp.focus("#q");
   await hp.keyboard.press("Enter");
@@ -316,23 +380,18 @@ try {
   await pg.waitForTimeout(1500);
   await ctx.setOffline(true);
   await pg.reload();
-  await pg.waitForSelector("#cats .dir");
+  await pg.waitForSelector("#cats .cat");
   await pg.fill("#q", "vlc");
   await pg.waitForTimeout(500);
-  check("offline: reload and search work from cache", (await pg.locator("#list li").count()) > 0);
+  check("offline: reload and search work from cache", (await pg.locator("#list .ln").count()) > 0);
   await ctx.setOffline(false);
   await ctx.close();
 
   // ---------- phone: bar and views stay put ----------
   const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const mp = await mctx.newPage();
-  await mp.addInitScript(() => {
-    (window as any).__transitions = 0;
-    const orig = document.startViewTransition?.bind(document);
-    if (orig) document.startViewTransition = (cb?: any) => { (window as any).__transitions++; return orig(cb); };
-  });
   await mp.goto(BASE);
-  await mp.waitForSelector("#cats .dir");
+  await mp.waitForSelector("#cats .cat");
   const before = (await mp.locator(".bar").boundingBox())!;
   await mp.locator("#q").tap();
   await mp.evaluate(() => {
@@ -340,17 +399,19 @@ try {
     new MutationObserver(() => (window as any).__rebuilds++).observe(document.getElementById("list")!, { childList: true });
   });
   await mp.keyboard.type("anime", { delay: 10 });
-  await mp.waitForSelector("#list .r");
+  await mp.waitForSelector("#list .ln");
   check("phone: result list is rebuilt at most twice per query", (await mp.evaluate(() => (window as any).__rebuilds)) <= 2);
   const afterBar = (await mp.locator(".bar").boundingBox())!;
   check("phone: bar stays docked to the bottom", Math.abs(afterBar.y + afterBar.height - (before.y + before.height)) < 8, afterBar);
-  check("phone: no view transitions", (await mp.evaluate(() => (window as any).__transitions)) === 0);
+  check("phone: typing animates nothing", (await mp.evaluate(() => document.getAnimations().length)) === 0);
   await mp.locator("#clr").tap();
+  await mp.waitForTimeout(200);
   await mp.locator("#t-ai").tap();
-  await mp.waitForSelector("#view h2");
+  await mp.waitForSelector("#view h1");
   check("phone: section hides the home blocks", !(await mp.locator("#home").isVisible()));
-  const back = (await mp.locator("#hdr-back").boundingBox())!;
-  check("phone: Back is at least 44px and left of the settings gear", back.width >= 43.5 && back.x < (await mp.locator("#btn-settings").boundingBox())!.x);
+  check("phone: a new screen fades in", (await mp.evaluate(() => getComputedStyle(document.querySelector(".shell")!).animationName)) === "fade-in");
+  const brand = (await mp.locator(".brand").boundingBox())!;
+  check("phone: the brand is at least 44px", brand.width >= 43.5 && brand.height >= 43.5, brand);
   await mctx.close();
 } finally {
   await browser.close();

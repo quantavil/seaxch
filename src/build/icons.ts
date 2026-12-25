@@ -1,6 +1,6 @@
 import { deflateSync } from "node:zlib";
 
-/** Dependency-free PNG icon renderer: the lens mark on a terracotta tile. 4x4 supersampling for clean edges. */
+/** Dependency-free PNG icon renderer: the lens mark on a blue tile. 4x4 supersampling for clean edges. */
 
 const CRC = new Uint32Array(256).map((_, n) => {
   let c = n;
@@ -28,7 +28,7 @@ function encodePng(w: number, h: number, rgba: Uint8Array): Buffer {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", new Uint8Array())]);
 }
 
-const BG = [255, 148, 102], FG = [42, 19, 8];
+const BG = [120, 179, 226], FG = [16, 24, 32];
 function roundRect(px: number, py: number, r: number) {
   const qx = Math.abs(px - 0.5) - (0.5 - r), qy = Math.abs(py - 0.5) - (0.5 - r);
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;

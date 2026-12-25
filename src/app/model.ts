@@ -11,6 +11,8 @@ export type Row = {
   /** mirrors, extra links */
   a: Pair[];
   x: Pair[];
+  /** element id of its list on the page view (see Topic.id) */
+  id: string;
   /** page key, page title, section, sub-section */
   pk: string;
   pn: string;
@@ -36,11 +38,14 @@ export type Topic = {
 
 const NONE: Pair[] = [];
 
-function entryRow(e: Entry, p: PageData, sc: string, sb: string): Row {
+/** Letters and digits only, lower-cased: how names are compared ("Pi-Hole" is "pihole"). */
+export const squash = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+function entryRow(e: Entry, p: PageData, sc: string, sb: string, id: string): Row {
   const { k, h } = urlKeys(e[1]);
   return {
     n: e[0], u: e[1], d: e[2], f: e[3], a: e[4] ?? NONE, x: e[5] ?? NONE,
-    pk: p.k, pn: p.n, sc, sb, k, h, ns: !!p.nsfw,
+    id, pk: p.k, pn: p.n, sc, sb, k, h, ns: !!p.nsfw,
   };
 }
 
@@ -49,7 +54,7 @@ export function toTopics(pages: PageData[]): Topic[] {
   for (const p of pages) {
     p.s.forEach((s, i) => {
       const add = (entries: Entry[], sb: string, id: string) => {
-        if (entries.length) out.push({ pk: p.k, pn: p.n, id, sc: s.n, sb, rows: entries.map((e) => entryRow(e, p, s.n, sb)) });
+        if (entries.length) out.push({ pk: p.k, pn: p.n, id, sc: s.n, sb, rows: entries.map((e) => entryRow(e, p, s.n, sb, id)) });
       };
       add(s.e, "", `sec-${i}`);
       s.b.forEach((b, j) => add(b.e, b.n, `sec-${i}-${j}`));
@@ -57,8 +62,6 @@ export function toTopics(pages: PageData[]): Topic[] {
   }
   return out;
 }
-
-export const toRows = (pages: PageData[]): Row[] => toTopics(pages).flatMap((t) => t.rows);
 
 /** FMHY's own judgement: 🌟 top pick, then ⭐ starred, then the rest. */
 const rank = (r: Row): number => (r.f & F_TOP ? 0 : r.f & F_STAR ? 1 : 2);

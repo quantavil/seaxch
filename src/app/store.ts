@@ -2,8 +2,8 @@
 import { DEFAULT_ENGINES, LEGACY_ENGINE_ORDER, engineOf } from "../shared/engines";
 import { emit } from "./dom";
 
-export type Pin = [url: string, name: string, clicks: number];
-type Recent = [url: string, name: string, host: string, time: number];
+export type Pin = [url: string, name: string];
+type Recent = [url: string, name: string, host: string];
 export type Theme = "system" | "light" | "dark";
 
 export type Prefs = {
@@ -14,6 +14,8 @@ export type Prefs = {
   star: boolean;
   newTab: boolean;
   icons: boolean;
+  /** search result cards show their links, not only their headings */
+  detail: boolean;
   theme: Theme;
   recents: Recent[];
   /** every engine, in the reader's order: the first enabled one is what Enter searches */
@@ -27,9 +29,9 @@ const KEY = "fh1";
 
 const isKnown = (x: unknown): x is string => typeof x === "string" && !!engineOf(x);
 const isPair = (x: unknown): x is [string, string] => Array.isArray(x) && typeof x[0] === "string" && typeof x[1] === "string";
-const toPin = (x: [string, string, unknown?]): Pin => [x[0], x[1], +(x[2] as number) || 0];
+const toPin = (x: [string, string]): Pin => [x[0], x[1]];
 
-/** Pins from untrusted JSON (storage or an imported file): only well-formed [url, name, clicks] entries survive. */
+/** Pins from untrusted JSON (storage or an imported file): only well-formed [url, name] entries survive. */
 export const parsePins = (x: unknown): Pin[] => (Array.isArray(x) ? x.filter((p) => isPair(p) && /^https?:\/\//i.test(p[0])).map(toPin) : []);
 const sameOrder = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((k, i) => k === b[i]);
 
@@ -42,6 +44,7 @@ export function parsePrefs(raw: string | null): Prefs {
     star: false,
     newTab: false,
     icons: true,
+    detail: true,
     theme: "system",
     recents: [],
     engines: [...DEFAULT_ENGINES],
@@ -57,6 +60,7 @@ export function parsePrefs(raw: string | null): Prefs {
     // before `ev` 2 every save carried the old "new tab" default, which is wrong for a home page: not a choice
     if (o.ev === 2) p.newTab = o.newTab !== 0;
     if (o.icons !== undefined) p.icons = o.icons !== 0;
+    if (o.detail !== undefined) p.detail = o.detail !== 0;
     if (o.theme === "light" || o.theme === "dark" || o.theme === "system") p.theme = o.theme;
     if (Array.isArray(o.recents)) p.recents = o.recents.filter(isPair).slice(0, 8);
     if (Array.isArray(o.engines)) {
@@ -94,6 +98,7 @@ export function save(): void {
         star: prefs.star ? 1 : 0,
         newTab: prefs.newTab ? 1 : 0,
         icons: prefs.icons ? 1 : 0,
+        detail: prefs.detail ? 1 : 0,
         theme: prefs.theme,
         recents: prefs.recents,
         engines: prefs.engines,
@@ -107,7 +112,7 @@ export function save(): void {
   }
 }
 
-// another tab saved: adopt its state, or this tab's next save would overwrite it with stale pins, Lately and prefs
+// another tab saved: adopt its state, or this tab's next save would overwrite it with stale pins, Recent and prefs
 addEventListener("storage", (e: StorageEvent) => {
   if (e.key !== KEY) return;
   Object.assign(prefs, parsePrefs(e.newValue));
@@ -120,7 +125,7 @@ export function addRecent(url: string, name: string, host: string): void {
   if (!url || !name) return;
   const i = prefs.recents.findIndex((r) => r[0] === url);
   if (i >= 0) prefs.recents.splice(i, 1);
-  prefs.recents.unshift([url, name, host, Date.now()]);
+  prefs.recents.unshift([url, name, host]);
   if (prefs.recents.length > 8) prefs.recents.pop();
   save();
   emit("recents");

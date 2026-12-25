@@ -1,5 +1,6 @@
-/** The reader's own places (shelf, then Lately) that match what is being typed: a home page goes to these first. */
+/** The reader's own places (shelf, then Recent) that match what is being typed: a home page goes to these first. */
 import { urlKeys } from "../shared/links";
+import { squash } from "./model";
 import { shelf } from "./pins";
 import { prefs } from "./store";
 
@@ -10,8 +11,6 @@ export type Mine = {
   /** the query is how this name or address starts, so Enter should go there */
   strong: boolean;
 };
-
-const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 export function mine(term: string, limit = 3): Mine[] {
   const q = squash(term);

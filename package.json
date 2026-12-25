@@ -18,10 +18,11 @@
     "e2e": "bun e2e/smoke.ts"
   },
   "dependencies": {
-    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.2",
     "@leeoniya/ufuzzy": "^1.0.19"
   },
   "devDependencies": {
+    "@iconify-json/twemoji": "^1.2.5",
     "@types/bun": "^1.5.0",
     "knip": "^6.58.0",
     "playwright": "^1.66.1",

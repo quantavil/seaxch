@@ -17,26 +17,6 @@ export const trashSvg = (size: number): string =>
   wrap(size, '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>');
 export const closeSvg = (size: number): string => wrap(size, '<path d="M6 6l12 12M18 6 6 18"/>');
 
-const STAR5 = "12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2";
-
-/** FMHY pick marker: the brand's four-point star, filled. */
-export const starSvg = (size: number): string =>
-  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"><path d="${STAR4}"/></svg>`;
-
-/** FMHY top pick marker (🌟): five-point star. */
-export const star5Svg = (size: number): string =>
-  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"><polygon points="${STAR5}"/></svg>`;
-
-/** FMHY index/directory marker (2x2 directory grid: hollow when unbookmarked, fills solid when bookmarked). */
-export const indexSvg = (size: number): string =>
-  wrap(size, '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>');
-
-/** Bookmark ribbon for "keep on your home screen" (fills via CSS when pressed). A star would read as an FMHY pick. */
-export const PIN_SVG = wrap(16, '<path d="M6 4h12v17l-6-4.5L6 21z"/>');
-
-export const backSvg = (size: number): string =>
-  wrap(size, '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>');
-
 const yandexSvg = (size: number): string =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"><path d="M15.5 2H8.2c-3.1 0-5.2 2-5.2 5.2 0 2.7 1.6 4.6 4.1 5.1L3 22h3.6l3.8-9h2.3v9h2.8V2zm-2.8 8.4h-4.3c-1.5 0-2.6-.9-2.6-2.5 0-1.6 1.1-2.5 2.6-2.5h4.3v5z"/></svg>`;
 
@@ -61,15 +41,13 @@ const redditSvg = (size: number): string =>
 export const dragHandleSvg = (size: number): string =>
   wrap(size, '<circle cx="9" cy="5" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="9" cy="19" r="1.2"/><circle cx="15" cy="5" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="15" cy="19" r="1.2"/>');
 
-/** Four-point star: the "FMHY pick" marker. */
-const STAR4 = "M12 1.5C12.7 7.8 16.2 11.3 22.5 12 16.2 12.7 12.7 16.2 12 22.5 11.3 16.2 7.8 12.7 1.5 12 7.8 11.3 11.3 7.8 12 1.5Z";
 /** Brand mark: a squircle lens (it echoes the icon plates) with a dot in focus. icons.ts draws the same geometry for the PNG icons. */
 const LENS = (color: string) =>
   `<rect x="3.1" y="3.1" width="12.6" height="12.6" rx="4.6" fill="none" stroke="${color}" stroke-width="2.6"/><path d="M15.6 15.6 20.7 20.7" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"/><circle cx="9.4" cy="9.4" r="1.9" fill="${color}"/>`;
 export const markSvg = (size: number): string =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${LENS("currentColor")}</svg>`;
 
-export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#FF9466"/><g transform="translate(3.2 3.2) scale(1)">${LENS("#2A1308")}</g></svg>`;
+export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#78B3E2"/><g transform="translate(3.2 3.2) scale(1)">${LENS("#101820")}</g></svg>`;
 
 const ENGINE_SVG: Record<string, (size: number) => string> = {
   g: googleSvg,
@@ -84,7 +62,7 @@ const ENGINE_SVG: Record<string, (size: number) => string> = {
 /** An engine's logo. Static markup, safe for innerHTML. */
 export const engineSvg = (k: string, size: number): string => (ENGINE_SVG[k] ?? searchSvg)(size);
 
-/** Content of a dock chip (logo + name): written into the page at build time and rebuilt by the dock at runtime. */
+/** Content of a web search chip (logo + name), written into the page at build time. */
 export const chipInner = (e: Engine, size: number): string => `${engineSvg(e.k, size)}<span>${e.n}</span>`;
 
 const fillSvg = (size: number, d: string, evenodd = false): string =>
@@ -99,49 +77,12 @@ const telegramSvg = (size: number): string =>
 const xSvg = (size: number): string =>
   fillSvg(size, "M18.2 2.2h3.3l-7.2 8.2 8.5 11.4h-6.6l-5.2-6.8-6 6.8H1.7l7.7-8.8L1.2 2.2H8l4.7 6.2 5.5-6.2zm-1.2 17.6h1.8L7.1 4.1H5.2l11.8 15.7z");
 
-const youtubeSvg = (size: number): string =>
-  fillSvg(size, "M23 7s-.2-1.6-.9-2.3c-.9-.9-1.9-.9-2.3-1C16.5 3.5 12 3.5 12 3.5s-4.5 0-7.8.2c-.4.1-1.4.1-2.3 1C1.2 5.4 1 7 1 7S.8 8.9.8 10.8v1.8c0 1.9.2 3.8.2 3.8s.2 1.6.9 2.3c.9.9 2.1.9 2.6 1 1.9.2 7.5.2 7.5.2s4.5 0 7.8-.2c.4-.1 1.4-.1 2.3-1 .7-.7.9-2.3.9-2.3s.2-1.9.2-3.8v-1.8C23.2 8.9 23 7 23 7zM9.7 15V8.5l6.2 3.3L9.7 15z");
-
-const infoSvg = (size: number): string =>
-  wrap(size, '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>');
-
-const PLAT_SVG: Record<string, (size: number) => string> = {
-  windows: (s) => fillSvg(s, "M3 5.5 10.5 4.4v7.1H3zm8.5-1.2L21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zm8.5 0H21V21l-9.5-1.4z"),
-  macos: (s) => fillSvg(s, "M16.5 12.6c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.7-1.3-.1-2.5.8-3.1.8-.7 0-1.7-.8-2.8-.7-1.4 0-2.7.8-3.5 2.1-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7s1.7.7 2.8.7c1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.4 1.2-2.4-.1-.1-2.6-1-2.6-3.4zm-2.1-6.2c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 2-.5 2.5-1.2z"),
-  linux: (s) => fillSvg(s, "M12 2c-2.2 0-3.5 1.7-3.5 4.2 0 1.2.3 2 .1 2.7-.4 1-1.9 2.7-2.4 4.5-.5 1.8.2 3.3 1.4 4.1-.3.5-.4 1.1 0 1.6.5.6 1.7.9 2.9.6.6-.1 1-.4 1.5-.4s.9.3 1.5.4c1.2.3 2.4 0 2.9-.6.4-.5.3-1.1 0-1.6 1.2-.8 1.9-2.3 1.4-4.1-.5-1.8-2-3.5-2.4-4.5-.2-.7.1-1.5.1-2.7C15.5 3.7 14.2 2 12 2zm-1.7 3.2a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6zm3.4 0a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6zM12 10.6c2.1 0 3.3 2 3.3 4.3 0 2-1.2 3.1-3.3 3.1s-3.3-1.1-3.3-3.1c0-2.3 1.2-4.3 3.3-4.3z", true),
-  android: (s) => fillSvg(s, "M17.6 9.5 19.3 6.6a.4.4 0 1 0-.7-.4l-1.7 3a9.8 9.8 0 0 0-9.8 0l-1.7-3a.4.4 0 1 0-.7.4l1.7 2.9C3.9 10.9 2.2 13.5 2 16.5h20c-.2-3-1.9-5.6-4.4-7zM7.5 13.8a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm9 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"),
-  ios: (s) => wrap(s, '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'),
-};
-
-/** Platform glyph for Windows, macOS/Mac, Linux, Android, iOS; null for anything else. */
-export function platformSvg(name: string, size: number): string | null {
-  const k = name.toLowerCase();
-  const fn = PLAT_SVG[k === "mac" ? "macos" : k];
-  return fn ? fn(size) : null;
-}
-
-/** Static SVG for common FMHY extra-link labels (GitHub, Discord, Telegram, Subreddit, X, Info, YouTube). */
-export function extraSvg(label: string, url: string, size: number): string | null {
+/** The logo FMHY shows in place of these extra-link labels; null keeps the label as text. */
+export function extraSvg(label: string, size: number): string | null {
   const l = label.trim().toLowerCase();
-  if (l === "github" || ((l === "source" || l === "source code" || l === "repo") && /github\.com/i.test(url))) return githubSvg(size);
-  if (l === "discord" || (/discord\.(gg|com\/invite)/i.test(url) && l === "chat")) return discordSvg(size);
-  if (l === "telegram" || (/^t\.me$/i.test(l))) return telegramSvg(size);
+  if (l === "github") return githubSvg(size);
+  if (l === "discord") return discordSvg(size);
+  if (l === "telegram") return telegramSvg(size);
   if (l === "subreddit" || l === "reddit") return redditSvg(size);
-  if (l === "x" || l === "twitter") return xSvg(size);
-  if (l === "youtube") return youtubeSvg(size);
-  if (l === "info" || l === "note" || l === "notes" || l === "availability" || l === "warning" || l === "limits") return infoSvg(size);
-  return null;
+  return l === "x" || l === "twitter" ? xSvg(size) : null;
 }
-
-/** One glyph per intent group, in GROUPS order. */
-const GROUP_ART = [
-  '<rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m10 9 5 3-5 3z" fill="currentColor"/>',
-  '<path d="M12 6.5C10 5 7 4.5 3 4.5v14c4 0 7 .5 9 2 2-1.5 5-2 9-2v-14c-4 0-7 .5-9 2zM12 6.5v14"/>',
-  '<path d="M7 7h10a5 5 0 0 1 5 5.5c-.3 3-1.2 5-3 5-2 0-2.5-2.5-4.5-2.5h-5C7.5 15 7 17.5 5 17.5c-1.8 0-2.700-2-3-5A5 5 0 0 1 7 7z"/><path d="M8 9.5v3M6.5 11h3M16 11h.01"/>',
-  '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15"/>',
-  '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z"/><path d="m14 6.5 3.5 3.5"/>',
-  '<path d="M12 2.5 4 5.5v6c0 5 3.400 8.300 8 10 4.600-1.700 8-5 8-10v-6z"/><path d="m8.5 12 2.5 2.5 4.5-4.5"/>',
-  '<path d="M12 3v12M7 10.5l5 5 5-5M4 20.5h16"/>',
-  '<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',
-];
-export const groupSvg = (i: number, size: number): string => wrap(size, GROUP_ART[i]!);

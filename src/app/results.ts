@@ -1,19 +1,20 @@
 /**
- * The list under the search box, in the order a reader wants it: their own sites, then FMHY's topic lists,
- * then single links. Enter goes to their own site when the query is how it is spelled, otherwise to the web.
+ * The search overlay, after FMHY's: one card per list that matched, headed by where FMHY keeps it, holding
+ * whole lines with the typed words marked. A home page adds the reader's own sites, suggestions and the web.
+ *
+ * Order: your sites, suggestions, the list a spelled-out name is on, FMHY's lists for the job typed, then
+ * the lists single links came from. ↑↓ moves between cards, ←→ through a card's lines, Enter opens.
  */
 import { engineUrl } from "../shared/engines";
-import { groupIndex } from "../shared/groups";
 import { fmtCount as fmt } from "../shared/pages";
-import { groupSvg } from "../shared/svg";
 import { getIx, getTopicIx } from "./catalog";
 import { defaultEngine } from "./dock";
 import { $, el } from "./dom";
-import { best, isPick, type Row, type Topic } from "./model";
+import { best, isPick, squash, type Row, type Topic } from "./model";
 import { anchor, openUrl } from "./nav";
 import { plate } from "./plate";
-import { rowEl } from "./render";
-import { search, type Hit } from "./search";
+import { emoji, lineEl, marked, termsRe } from "./render";
+import { search } from "./search";
 import { addRecent, prefs } from "./store";
 import { fetchSuggestions } from "./suggest";
 import { searchTopics } from "./topics";
@@ -23,39 +24,60 @@ const q = $<HTMLInputElement>("q");
 const st = $("st");
 const list = $("list");
 const more = $("more");
+const empty = $("empty");
+const fchips = $("fchips");
 
-const PAGE = 30;
-const TOPIC_LINKS = 3;
+/** Cards on screen before "Show more". */
+const PAGE = 16;
 const SUGGEST_DELAY_MS = 120;
 
 let limit = PAGE;
-export const resetLimit = () => (limit = PAGE);
-export const growLimit = () => (limit += 60);
+/** Page key of the category chip in use, "" for all. */
+let filter = "";
+export const resetLimit = () => {
+  limit = PAGE;
+  filter = "";
+};
+export const growLimit = () => (limit += PAGE);
 
-/** Arrow-key selection, by element: suggestions arriving later add rows without moving it. */
+/** The arrow-key selection: a line, or a card's heading when only headings are shown. */
 let selected: HTMLElement | null = null;
-/** What Enter does for a row (`tab`: Ctrl/Cmd held). */
+/** What Enter does for an option (`tab`: Ctrl/Cmd held). */
 const actions = new WeakMap<Element, (tab: boolean) => void>();
-/** There are results on screen: the status line says what Enter would do right now. */
 let found = false;
+let ids = 0;
+
+const cardOf = (o: Element) => o.closest<HTMLElement>(".card")!;
+const linesOf = (card: Element) => [...card.querySelectorAll<HTMLElement>("[role=option]")];
 
 function status(): void {
   if (!found) return;
-  const name = selected?.querySelector(".n, .ext-link")?.textContent;
+  const name = selected?.querySelector(".n, .ext-link, .path")?.textContent;
   st.textContent = name ? `Enter opens ${name}` : `Enter searches ${defaultEngine().n}`;
 }
 
-function select(li: HTMLElement | null, scroll = true): void {
+function select(option: HTMLElement | null, scroll = true): void {
   if (selected) {
     selected.classList.remove("on");
     selected.setAttribute("aria-selected", "false");
+    cardOf(selected)?.classList.remove("on");
   }
-  selected = li;
-  if (li) {
-    li.classList.add("on");
-    li.setAttribute("aria-selected", "true");
-    q.setAttribute("aria-activedescendant", li.id);
-    if (scroll) li.scrollIntoView({ block: "nearest" });
+  selected = option;
+  if (option) {
+    const card = cardOf(option);
+    option.classList.add("on");
+    option.setAttribute("aria-selected", "true");
+    card.classList.add("on");
+    q.setAttribute("aria-activedescendant", option.id);
+    // the current line of the card moves with the selection
+    const lines = linesOf(card);
+    for (const l of lines) l.classList.toggle("cur", l === option);
+    const at = card.querySelector(".at");
+    if (at) at.textContent = `${lines.indexOf(option) + 1}/${lines.length}`;
+    if (scroll) {
+      card.scrollIntoView({ block: "nearest" });
+      option.scrollIntoView({ block: "nearest" });
+    }
   } else {
     q.removeAttribute("aria-activedescendant");
   }
@@ -65,74 +87,103 @@ function select(li: HTMLElement | null, scroll = true): void {
 /** Forget the selection (the query changed under it, so Enter must not act on a stale row). */
 export const clearSelection = () => select(null);
 
-function option<T extends HTMLElement>(li: T, id: string): T {
-  li.setAttribute("role", "option");
-  li.id = id;
-  li.setAttribute("aria-selected", "false");
-  return li;
+/** Step through one card's lines, wrapping. */
+function cycle(card: HTMLElement, step: number): void {
+  const lines = linesOf(card);
+  const at = Math.max(0, lines.findIndex((l) => l.classList.contains("cur")));
+  select(lines[(at + step + lines.length) % lines.length]!);
 }
 
-/** A link row: Enter opens it and remembers it in Lately. */
-function linkRow(id: string, li: HTMLLIElement, u: string, n: string, h: string): HTMLLIElement {
-  actions.set(li, (tab) => {
+function option<T extends HTMLElement>(node: T, run: (tab: boolean) => void): T {
+  node.setAttribute("role", "option");
+  node.setAttribute("aria-selected", "false");
+  node.id = `o${++ids}`;
+  actions.set(node, run);
+  return node;
+}
+
+/** A link line: Enter opens it and remembers it in Recent. */
+function linkOption(li: HTMLLIElement, u: string, n: string, h: string): HTMLLIElement {
+  return option(li, (tab) => {
     addRecent(u, n, h);
     openUrl(u, tab);
   });
-  return option(li, id);
-}
-const hitRow = (r: Row, id: string) => linkRow(id, rowEl(r, { host: true }), r.u, r.n, r.h);
-
-function mineRow(m: Mine, i: number): HTMLLIElement {
-  const li = el("li", "r mine");
-  const a = anchor(m.u, "n", m.n);
-  li.append(plate(m.u, m.n), a, el("span", "host", m.h));
-  return linkRow(`me-${i}`, li, m.u, m.n, m.h);
 }
 
-/** A topic's heading row: opens the whole list on its page. */
-function topicRow(t: Topic, i: number): HTMLLIElement {
-  const li = el("li", "r topic-row");
-  const hash = `#${t.pk}?sec=${t.id}`;
-  const a = el("a", "ext-link", t.sb || t.sc);
-  a.href = hash;
-  const glyph = el("span", "gl");
-  glyph.innerHTML = groupSvg(groupIndex(t.pk), 18);
-  li.append(glyph, a, el("span", "crumb", t.pn), el("span", "all", `All ${fmt(t.rows.length)} \u203a`));
+/** `flat`: a short list the arrows walk line by line, not a FMHY list they step over whole. */
+function cardEl(label: string, head: Node, cls = ""): { card: HTMLElement; bar: HTMLElement; lines: HTMLUListElement } {
+  const card = el("div", cls ? `card ${cls}` : "card");
+  card.setAttribute("role", "group");
+  card.setAttribute("aria-label", label);
+  const bar = el("div", "card-h");
+  bar.append(head);
+  const lines = el("ul", "lines");
+  card.append(bar, lines);
+  return { card, bar, lines };
+}
+
+function mineCard(own: Mine[]): HTMLElement {
+  const { card, lines } = cardEl("Your sites", el("span", "crumb", "Your sites"), "flat mine");
+  lines.append(
+    ...own.map((m) => {
+      const li = el("li", "ln");
+      li.append(plate(m.u, m.n), anchor(m.u, "n", m.n), " - ", el("span", "host", m.h));
+      return linkOption(li, m.u, m.n, m.h);
+    }),
+  );
+  return card;
+}
+
+/** One FMHY list, holding the matching lines (or all of them, when the list itself answers the query). */
+function listCard(f: Topic, re: RegExp | undefined): HTMLElement {
+  const hash = `#${f.pk}?sec=${f.id}`;
+  const crumbs = [f.pn, f.sc === f.pn ? "" : f.sc, f.sb].filter(Boolean);
+  const head = el("a", "crumb");
+  head.href = hash;
+  const path = el("span", "path");
+  crumbs.forEach((c, i) => {
+    if (i) path.append(el("span", "gt", "›"));
+    const part = el("span", i ? "" : "pg");
+    part.append(...marked(c, re));
+    path.append(part);
+  });
+  head.append("# ", emoji(f.pk, 18), path);
+
   const go = () => {
     q.value = "";
     if (location.hash === hash) dispatchEvent(new HashChangeEvent("hashchange"));
     else location.hash = hash;
   };
-  actions.set(li, go);
-  li.addEventListener("click", (e) => {
+  head.addEventListener("click", (e) => {
     if (e.ctrlKey || e.metaKey) return; // the anchor opens it in a new tab
     e.preventDefault();
     go();
   });
-  return option(li, `th-${i}`);
-}
 
-/** A row that sends a query to a search engine. Its link is not `a.n`, so Lately never records it. */
-function webRow(id: string, text: string, url: string): HTMLLIElement {
-  const li = option(el("li", "r ext-row"), id);
-  const a = anchor(url, "ext-link", text);
-  a.dir = "auto";
-  li.append(a);
-  const go = (tab: boolean) => void openUrl(url, tab);
-  actions.set(li, go);
-  li.addEventListener("click", (e) => {
-    if (!(e.target as HTMLElement).closest("a")) go(false);
-  });
-  return li;
+  const { card, bar, lines } = cardEl(crumbs.join(" › "), head);
+  card.dataset.page = f.pk;
+  if (!prefs.detail) {
+    bar.append(el("span", "num", `${fmt(f.rows.length)} ${f.rows.length === 1 ? "link" : "links"}`));
+    lines.remove();
+    option(head, go);
+    return card;
+  }
+  lines.append(...f.rows.map((r) => linkOption(lineEl(r, re), r.u, r.n, r.h)));
+  lines.firstElementChild?.classList.add("cur");
+  if (f.rows.length > 1) {
+    const pager = el("div", "pager");
+    const step = (text: string, label: string, by: number) => {
+      const b = el("button", "", text);
+      b.type = "button";
+      b.setAttribute("aria-label", label);
+      b.addEventListener("click", () => cycle(card, by));
+      return b;
+    };
+    pager.append(step("‹", "Previous match", -1), el("span", "at", `1/${f.rows.length}`), step("›", "Next match", 1));
+    bar.append(pager);
+  }
+  return card;
 }
-
-/** Section caption inside the list: not an option, so arrow keys skip it. */
-const caption = (text: string, cls = "") => {
-  const li = el("li", cls ? `lbl ${cls}` : "lbl", text);
-  li.setAttribute("role", "presentation");
-  return li;
-};
-const optionRows = () => [...list.querySelectorAll<HTMLElement>("[role=option]")];
 
 // ---------- suggestions ----------
 let sugTimer = 0;
@@ -140,32 +191,31 @@ let sugSeen = 0;
 /** Last answer, so typing on narrows it at once instead of blanking the rows until the next reply */
 let sugLast: string[] = [];
 
+/** A line that sends a query to a search engine. Its link is not `a.n`, so Recent never records it. */
+function webLine(text: string, url: string): HTMLLIElement {
+  const li = el("li", "ln sg");
+  const a = anchor(url, "ext-link", text);
+  a.dir = "auto";
+  li.append(a);
+  return option(li, (tab) => openUrl(url, tab));
+}
+
 function showSuggestions(items: string[]): void {
-  const old = [...list.querySelectorAll<HTMLElement>(".sg, .sg-lbl")];
-  const at = selected?.classList.contains("sg") ? old.filter((li) => li.classList.contains("sg")).indexOf(selected) : -1;
-  for (const li of old) li.remove();
-  for (const g of list.querySelectorAll(".blk:empty")) g.remove();
+  const old = list.querySelector(".card.sgs");
+  const at = old && selected && old.contains(selected) ? linesOf(old).indexOf(selected) : -1;
+  old?.remove();
   if (!items.length) return;
   const engine = defaultEngine();
-  const rows = items.slice(0, 5).map((s, i) => {
-    const li = webRow(`sg-${i}`, s, engineUrl(engine, s));
-    li.classList.add("sg");
-    return li;
-  });
+  const { card, lines } = cardEl(`Suggestions from ${engine.n}`, el("span", "crumb", `Suggestions · ${engine.n}`), "flat sgs");
+  lines.append(...items.slice(0, 5).map((s) => webLine(s, engineUrl(engine, s))));
   // below the reader's own sites, above the directory
-  const after = [...list.querySelectorAll(".r.mine")].at(-1);
-  const box = document.createDocumentFragment();
-  box.append(caption(`Suggestions \u00b7 ${engine.n}`, "sg-lbl"), ...rows);
-  if (list.querySelector(".r:not(.ext-row):not(.mine)") && !list.querySelector(".lbl:not(.sg-lbl)")) box.append(caption("From FMHY", "sg-lbl"));
-  const group = el("ul", "blk");
-  group.setAttribute("role", "group");
-  group.append(box);
-  const mineBlock = after?.closest(".blk");
-  if (mineBlock) mineBlock.after(group);
-  else list.prepend(group);
+  const own = list.querySelector(".card.mine");
+  if (own) own.after(card);
+  else list.prepend(card);
   list.hidden = false;
+  empty.hidden = true;
   q.setAttribute("aria-expanded", "true");
-  if (at >= 0) select(rows[at] ?? null, false);
+  if (at >= 0) select(linesOf(card)[at] ?? null, false);
 }
 
 function refreshSuggestions(term: string): void {
@@ -182,80 +232,154 @@ function refreshSuggestions(term: string): void {
   }, SUGGEST_DELAY_MS);
 }
 
-// ---------- the list ----------
-const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-
-export function showResults(term: string): void {
-  const r = search(getIx(), term, { star: prefs.star, nsfw: prefs.nsfw }, limit);
-  const own = mine(term);
+// ---------- the lists that matched ----------
+function matches(term: string, own: Mine[]): Topic[] {
+  const filters = { star: prefs.star, nsfw: prefs.nsfw };
+  const hits = search(getIx(), term, filters, 1500);
   const topics = searchTopics(getTopicIx(), term, (t) => (prefs.nsfw || !t.rows[0]!.ns) && (!prefs.star || t.rows.some(isPick)));
-  const shown = new Set(own.map((m) => m.u));
-  let hits: Hit[] = r.hits.filter((h) => !shown.has(h.r.u));
+  const seen = new Set(own.map((m) => m.u));
+  const byId = new Map<string, Topic>();
+  const out: Topic[] = [];
+  const cardFor = (r: Pick<Row, "pk" | "pn" | "id" | "sc" | "sb">) => {
+    const key = `${r.pk} ${r.id}`;
+    let f = byId.get(key);
+    if (!f) {
+      f = { pk: r.pk, pn: r.pn, id: r.id, sc: r.sc, sb: r.sb, rows: [] };
+      byId.set(key, f);
+      out.push(f);
+    }
+    return f;
+  };
 
-  const blocks: { title: string; rows: HTMLLIElement[]; g?: number }[] = [];
-  if (own.length) blocks.push({ title: "Your sites", rows: own.map(mineRow) });
-
-  // someone who spells a name out wants that link before any list about it (a pick, so that an app
-  // literally called "Screen Recorder" does not outrank the list of screen recorders)
-  // Not when the reader's own site already answers to that name.
-  const named = own.some((m) => squash(m.n) === squash(term));
-  const exact = !named && hits[0] && squash(hits[0].r.n) === squash(term) && (isPick(hits[0].r) || !topics.length) ? hits[0] : undefined;
-  if (exact) {
-    shown.add(exact.r.u);
-    blocks.push({ title: "Best match", rows: [hitRow(exact.r, "sr-top")] });
+  // a list that answers the job typed shows all of itself, picks first
+  for (const t of topics) {
+    const rows = best(t.rows).filter((r) => !seen.has(r.u) && (!prefs.star || isPick(r)));
+    if (!rows.length) continue;
+    cardFor(t.rows[0]!).rows.push(...rows);
+    for (const r of rows) seen.add(r.u);
+  }
+  const answered = out.length;
+  for (const r of hits) {
+    if (seen.has(r.u)) continue;
+    seen.add(r.u);
+    cardFor(r).rows.push(r);
   }
 
-  topics.forEach((t, i) => {
-    const picks = best(t.rows)
-      .filter((row) => !shown.has(row.u) && (!prefs.star || isPick(row)))
-      .slice(0, TOPIC_LINKS);
-    for (const row of picks) shown.add(row.u);
-    const rows = [topicRow(t, i), ...picks.map((row, n) => hitRow(row, `tp-${i}-${n}`))];
-    blocks.push({ title: "", g: groupIndex(t.pk), rows });
-  });
+  // someone who spells a name out wants that link before any list about it (a pick, so that an app
+  // literally called "Screen Recorder" does not outrank the list of screen recorders).
+  // Not when the reader's own site already answers to that name.
+  const want = squash(term);
+  const top = hits[0];
+  const named = own.some((m) => squash(m.n) === want);
+  if (!named && top && squash(top.n) === want && (isPick(top) || !answered)) {
+    const i = out.findIndex((f) => f.rows.some((r) => r.u === top.u));
+    if (i >= 0) {
+      const [f] = out.splice(i, 1);
+      f!.rows.sort((a, b) => +(b.u === top.u) - +(a.u === top.u));
+      out.unshift(f!);
+    }
+  }
+  return out;
+}
 
-  hits = hits.filter((h) => !shown.has(h.r.u));
-  if (hits.length) blocks.push({ title: blocks.length ? "More matches" : "", rows: hits.map((h, i) => hitRow(h.r, `sr-${i}`)) });
+/** The category chips: how many lists each page has among the matches. */
+function renderChips(all: Topic[], term: string): void {
+  const pages = new Map<string, { pn: string; n: number }>();
+  for (const f of all) {
+    const p = pages.get(f.pk) ?? pages.set(f.pk, { pn: f.pn, n: 0 }).get(f.pk)!;
+    p.n++;
+  }
+  if (!pages.has(filter)) filter = "";
+  fchips.replaceChildren(
+    ...[...pages].sort((a, b) => b[1].n - a[1].n).map(([pk, p]) => {
+      const b = el("button", "fchip", p.pn);
+      b.type = "button";
+      b.append(el("small", "", String(p.n)));
+      b.setAttribute("aria-pressed", String(filter === pk));
+      b.addEventListener("click", () => {
+        filter = filter === pk ? "" : pk;
+        limit = PAGE;
+        showResults(term);
+      });
+      return b;
+    }),
+  );
+  fchips.hidden = pages.size < 2;
+}
+
+export function showResults(term: string): void {
+  const re = termsRe(term);
+  const own = mine(term);
+  const all = matches(term, own);
+  renderChips(all, term);
+  const inFilter = filter ? all.filter((f) => f.pk === filter) : all;
+  const shown = inFilter.slice(0, limit);
 
   selected = null;
   q.removeAttribute("aria-activedescendant");
-  st.hidden = false;
-  list.replaceChildren(
-    ...blocks.map((b) => {
-      const group = el("ul", b.g === undefined ? "blk" : "blk ans");
-      group.setAttribute("role", "group");
-      if (b.g !== undefined) group.dataset.i = String(b.g);
-      group.append(...(b.title ? [caption(b.title)] : []), ...b.rows);
-      return group;
-    }),
-  );
-  list.hidden = !blocks.length;
-  q.setAttribute("aria-expanded", String(!!blocks.length));
-  more.hidden = r.total <= r.hits.length;
+  const cards = shown.map((f) => listCard(f, re));
+  cards[0]?.classList.add("first");
+  list.replaceChildren(...(own.length && !filter ? [mineCard(own)] : []), ...cards);
+  list.hidden = !list.childElementCount;
+  // cut-off cards fade out at the bottom
+  for (const u of list.querySelectorAll(".lines")) u.classList.toggle("clip", u.scrollHeight > u.clientHeight + 1);
+  q.setAttribute("aria-expanded", String(!list.hidden));
+  $("count").textContent = all.length ? `Showing ${fmt(shown.length)} of ${fmt(inFilter.length)} ${inFilter.length === 1 ? "list" : "lists"}` : "";
+  $("detail").setAttribute("aria-pressed", String(prefs.detail));
+  more.hidden = inFilter.length <= shown.length;
 
-  found = !!blocks.length;
-  st.classList.toggle("empty", !found);
-  if (!found) st.textContent = `Nothing in FMHY matches \u201c${term}\u201d. Enter searches ${defaultEngine().n}.`;
+  found = !list.hidden;
+  empty.hidden = found;
+  if (!found) empty.textContent = st.textContent = `Nothing in FMHY matches “${term}”. Enter searches ${defaultEngine().n}.`;
   else {
     status();
-    if (own[0]?.strong) select(list.querySelector<HTMLElement>("#me-0"), false);
+    if (own[0]?.strong && !filter) select(list.querySelector<HTMLElement>(".mine [role=option]"), false);
   }
   refreshSuggestions(term);
 }
 
+/** Take the results off the screen (the box is empty). */
+export function hideResults(): void {
+  clearTimeout(sugTimer);
+  sugSeen++;
+  selected = null;
+  found = false;
+  list.replaceChildren();
+  list.hidden = true;
+  fchips.replaceChildren();
+  st.textContent = "";
+  q.setAttribute("aria-expanded", "false");
+  q.removeAttribute("aria-activedescendant");
+}
+
+/** What ↑↓ step through: every line of a short list, but one stop per FMHY list. */
+const stops = () =>
+  [...list.children].flatMap((card) => {
+    const lines = linesOf(card);
+    return card.classList.contains("flat") ? lines : lines.filter((l, i) => l.classList.contains("cur") || (!i && !card.querySelector(".cur")));
+  });
+
 /**
- * Arrows walk the rows (Up from the first row goes back to the typed text), Enter acts, Escape clears.
- * `flush` renders a search still waiting on its debounce, so Enter never acts on the previous query.
+ * ↑↓ walk the cards (Up from the first goes back to the typed text), ←→ a card's lines, Enter acts,
+ * Escape clears. `flush` renders a search still waiting on its debounce, so Enter never acts on the old query.
  */
 export function bindResultKeys(onClear: () => void, flush: () => void): void {
   q.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       flush();
-      const rows = optionRows();
-      if (list.hidden || !rows.length) return;
+      const all = stops();
+      if (list.hidden || !all.length) return;
       e.preventDefault();
-      const next = (selected ? rows.indexOf(selected) : -1) + (e.key === "ArrowDown" ? 1 : -1);
-      select(next < 0 ? null : rows[Math.min(rows.length - 1, next)]!);
+      // inside a card the selection can be any line of it: step from the card
+      const from = selected ? all.findIndex((o) => o === selected || (cardOf(o) === cardOf(selected!) && !cardOf(o).classList.contains("flat"))) : -1;
+      const next = from + (e.key === "ArrowDown" ? 1 : -1);
+      select(next < 0 ? null : all[Math.min(all.length - 1, next)]!);
+    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && selected && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      // without a selection these stay the text cursor's keys
+      const card = cardOf(selected);
+      if (card.classList.contains("flat") || linesOf(card).length < 2) return;
+      e.preventDefault();
+      cycle(card, e.key === "ArrowRight" ? 1 : -1);
     } else if (e.key === "Enter" && !e.isComposing) {
       const term = q.value.trim();
       if (!term) return;

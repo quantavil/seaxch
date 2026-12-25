@@ -6,10 +6,10 @@ export function showToast(msg: string, undo?: () => void): void {
   const box = $("toast");
   if (!box) return;
   clearTimeout(toastTimer);
-  box.replaceChildren(el("span", "toast-msg", msg));
+  box.replaceChildren(el("span", "", msg));
 
   if (undo) {
-    const btn = el("button", "toast-undo keycap", "Undo");
+    const btn = el("button", "btn toast-undo", "Undo");
     btn.type = "button";
     btn.addEventListener("click", () => {
       undo();

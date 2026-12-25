@@ -9,12 +9,18 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text
   return e;
 }
 
-/** Modules talk through document events: the shelf, Lately and prefs live in the critical bundle, the rest in core. */
+/** Modules talk through document events: the shelf, Recent and prefs live in the critical bundle, the rest in core. */
 type Topic = "recents" | "pins" | "prefs" | "open-settings";
 export const emit = (topic: Topic): boolean => document.dispatchEvent(new CustomEvent(`fh:${topic}`));
 export const on = (topic: Topic, fn: () => void): void => document.addEventListener(`fh:${topic}`, fn);
 
 export function applyTheme(theme: string): void {
-  if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+  const forced = theme === "light" || theme === "dark";
+  if (forced) document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
+  // the browser's own bar follows a forced theme too
+  for (const m of document.querySelectorAll<HTMLMetaElement>("meta[data-scheme]")) {
+    const own = m.dataset.scheme!;
+    m.media = !forced ? `(prefers-color-scheme:${own})` : own === theme ? "all" : "not all";
+  }
 }

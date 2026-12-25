@@ -1,14 +1,13 @@
 /*
  * Critical path (target <= 6 KB gzip): preferences, pins, wiring. Everything heavy (dataset, uFuzzy, search UI,
  * category views, updater) lives in ./core and is loaded after first paint or on first interaction.
- * Never import svg.ts or groups.ts from here: they would pull every icon into this bundle.
+ * Never import svg.ts from here: it would pull every icon into this bundle.
  */
 import { engineOf, engineUrl } from "../shared/engines";
 import { syncDock } from "./dock";
-import { $, applyTheme, el, emit, on } from "./dom";
+import { $, applyTheme, emit, on } from "./dom";
 import { anchor, bareHost, openUrl } from "./nav";
-import { bump, isPinned, renderPins, shelf, togglePin } from "./pins";
-import { plate } from "./plate";
+import { isPinned, renderPins, shelf, togglePin } from "./pins";
 import { addRecent, clearRecents, prefs } from "./store";
 import { showToast } from "./toast";
 
@@ -19,25 +18,15 @@ applyTheme(prefs.theme);
 renderPins(pins);
 syncDock();
 
-const ago = (t: number): string => {
-  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
-  if (m < 1) return "just now";
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
-};
-
 /** Recent: main links opened from anywhere that are not already on the shelf. Painted without the dataset. */
 function renderRecents() {
   const box = $("recents-list");
   box.textContent = "";
   const items = prefs.recents.filter((r) => !isPinned(r[0])).slice(0, 6);
   $("recents-sec").hidden = !items.length;
-  for (const [u, n, h, t] of items) {
-    const a = anchor(u, "lrow");
-    const text = el("span", "lt");
-    text.append(el("b", "", n), el("small", "", t ? `${h} · ${ago(t)}` : h));
-    a.append(plate(u, n), text);
+  for (const [u, n, h] of items) {
+    const a = anchor(u, "recent-link", n);
+    a.title = h;
     box.append(a);
   }
 }
@@ -77,22 +66,10 @@ const visit = (e: Event) => {
   const t = e.target as HTMLElement;
   const a = t.closest<HTMLAnchorElement>("a.pin");
   if (!a || t.closest(".rm") || (e.type === "click" && pins.classList.contains("edit"))) return;
-  bump(a.dataset.u!);
   addRecent(a.href, a.querySelector(".lb")?.textContent || "", bareHost(a));
 };
 pins.addEventListener("click", visit);
 pins.addEventListener("auxclick", visit);
-
-// the library's pick links are server-rendered: they follow the new-tab setting and count as opened here
-const openedPick = (e: MouseEvent) => {
-  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>(".pk a");
-  if (!a || e.button > 1) return;
-  if (prefs.newTab) a.target = "_blank";
-  else a.removeAttribute("target");
-  addRecent(a.href, a.textContent!, bareHost(a));
-};
-$("cats").addEventListener("click", openedPick);
-$("cats").addEventListener("auxclick", openedPick);
 
 const edit = $("edit");
 edit.addEventListener("click", () => {
@@ -128,8 +105,8 @@ if (asked) {
   void loadCore().then(() => q.dispatchEvent(new Event("input")));
 }
 
-// Focus search only where keyboard is primary input
-if (matchMedia("(hover: hover) and (pointer: fine)").matches) q.focus({ preventScroll: true });
+// Focus search only where keyboard is primary input, and only on home: on a page the arrows and space scroll it
+if (location.hash.length < 2 && matchMedia("(hover: hover) and (pointer: fine)").matches) q.focus({ preventScroll: true });
 
 // Web chips (the dock re-renders them when engines are reordered or switched off, so delegate)
 $("dock-engines").addEventListener("click", (e) => {

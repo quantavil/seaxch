@@ -25,9 +25,9 @@ export function openBookmarkDialog(done: () => void): void {
   const err = el("p", "bm-err");
   err.setAttribute("role", "alert");
   err.hidden = true;
-  const cancel = el("button", "btn btn-sec", "Cancel");
+  const cancel = el("button", "btn", "Cancel");
   cancel.type = "button";
-  const save = el("button", "btn btn-sec bm-save", "Add to shelf");
+  const save = el("button", "btn bm-save", "Add to shelf");
   save.type = "submit";
   const row = el("div", "bm-act");
   row.append(cancel, save);

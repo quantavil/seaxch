@@ -1,4 +1,4 @@
-/** Kept apart from groups.ts so the critical-path bundle does not carry the 8 group definitions. */
+/** The first-run shelf and the letter tile. Both are in main.js, so this file stays small. */
 
 /**
  * Shown on a fresh device so the shelf is never empty. They stay out of localStorage until the reader

@@ -6,34 +6,34 @@ import { setEngineOrder } from "./dock";
 import { $, on } from "./dom";
 import { idbKV } from "./kv";
 import { bareHost } from "./nav";
-import { isPinned, renderPins, reorderPins, togglePin } from "./pins";
-import { setPinned } from "./render";
-import { bindResultKeys, clearSelection, growLimit, resetLimit, showResults } from "./results";
+import { renderPins, reorderPins } from "./pins";
+import { bindResultKeys, clearSelection, growLimit, hideResults, resetLimit, showResults } from "./results";
 import { showView } from "./section-view";
 import { renderSettingsPage } from "./settings";
 import { sortable } from "./sortable";
-import { addRecent } from "./store";
+import { addRecent, prefs, save } from "./store";
 import { showToast } from "./toast";
 
 const q = $<HTMLInputElement>("q");
 const clr = $("clr");
-const st = $("st");
-const list = $("list");
-const more = $("more");
+const lnk = $("lnk");
 const home = $("home");
 const view = $("view");
 const settingsView = $("settings-view");
-const hdrBack = $<HTMLButtonElement>("hdr-back");
 
 let ready = false;
 let hasNavigated = false;
 let homeY = 0; // where the home screen was scrolled to when it was last left
+let shown = ""; // the screen's address, without its section
+
+const screenKey = () => decodeURIComponent(location.hash.slice(1).split("?")[0] || "");
 
 const goBack = () => {
   if (hasNavigated && history.length > 1) history.back();
   else location.hash = "";
 };
 
+/** The address picks the screen; a query only lays the search overlay over it. */
 function route(): void {
   if (!ready) return;
   const homeWasShown = !home.hidden;
@@ -42,21 +42,26 @@ function route(): void {
   if (homeWasShown) homeY = scrollY;
   const term = q.value.trim();
   document.body.classList.toggle("q", !!term);
-  clr.hidden = !q.value;
-  const key = decodeURIComponent(location.hash.slice(1).split("?")[0] || "");
+  // an open dropdown would float above the search overlay
+  document.querySelector<HTMLElement>(":popover-open")?.hidePopover();
+  clr.hidden = lnk.hidden = !q.value;
+  const key = screenKey();
   const page = key === "settings" ? undefined : visiblePages().find((p) => p.k === key);
-  const showRes = !!term;
-  const showVw = !showRes && !!page;
-  const showSettings = !showRes && key === "settings";
+  const showVw = !!page;
+  const showSettings = key === "settings";
   const away = showVw || showSettings;
 
-  document.querySelector<HTMLElement>(".bar")!.hidden = away;
-  list.hidden = st.hidden = !showRes;
+  document.body.classList.toggle("away", away);
+  document.body.classList.toggle("paged", showVw);
+  // the category's colour
+  if (page) document.body.dataset.page = page.k;
+  else delete document.body.dataset.page;
+  shown = key;
   view.hidden = !showVw;
   settingsView.hidden = !showSettings;
-  home.hidden = showRes || away;
-  hdrBack.hidden = !away;
-  hdrBack.setAttribute("aria-label", showSettings ? "Back" : "Back to home");
+  home.hidden = away;
+  // nothing behind the overlay takes focus or clicks
+  for (const e of [home, view, settingsView]) e.inert = !!term;
 
   // a toggle inside Settings re-routes; only a fresh arrival rebuilds the page, so focus and scroll survive
   if (showSettings && !settingsWasShown) {
@@ -64,13 +69,9 @@ function route(): void {
     scrollTo(0, 0);
   }
   if (!home.hidden && !homeWasShown) scrollTo(0, homeY);
-  if (showRes) showResults(term);
-  else if (showVw) showView(page!, viewWasShown);
-  else if (!showSettings) {
-    q.setAttribute("aria-expanded", "false");
-    q.removeAttribute("aria-activedescendant");
-  }
-  more.hidden = more.hidden || !showRes;
+  if (showVw) showView(page!, viewWasShown);
+  if (term) showResults(term);
+  else hideResults();
 }
 
 let searchTimer = 0;
@@ -90,22 +91,49 @@ function flush(): void {
   clearTimeout(searchTimer);
   run();
 }
+/** Empty the box and take the overlay away now. */
+function close(): void {
+  q.value = "";
+  resetLimit();
+  clearTimeout(searchTimer);
+  run();
+}
 
 // ---------- events ----------
 q.addEventListener("input", schedule);
 bindResultKeys(schedule, flush);
-hdrBack.addEventListener("click", goBack);
 clr.addEventListener("click", () => {
-  q.value = "";
-  schedule();
+  close();
   q.focus();
+});
+lnk.addEventListener("click", () => {
+  const url = `${location.origin}${location.pathname}?q=${encodeURIComponent(q.value.trim())}`;
+  void navigator.clipboard.writeText(url).then(
+    () => showToast("Copied a link to this search"),
+    () => showToast("Copying is blocked in this browser"),
+  );
 });
 $("moreb").addEventListener("click", () => {
   growLimit();
   route();
 });
+$("detail").addEventListener("click", () => {
+  prefs.detail = !prefs.detail;
+  save();
+  route();
+});
+// buttons in the overlay must not take the cursor out of the box
+$("panel").addEventListener("mousedown", (e) => {
+  if ((e.target as HTMLElement).closest("button:not(.dock-chip)")) e.preventDefault();
+});
+// a click beside the overlay lands on its backdrop, which belongs to the bar
+$("bar").addEventListener("click", (e) => {
+  if (e.target === e.currentTarget && q.value) close();
+});
 addEventListener("hashchange", () => {
   hasNavigated = true;
+  // from the first change of screen on, a screen that appears fades up (style.css); not on first paint
+  if (screenKey() !== shown) document.body.classList.add("moved");
   route();
 });
 
@@ -114,12 +142,19 @@ addEventListener("keydown", (e: KeyboardEvent) => {
   const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t.isContentEditable;
   if ((e.key === "/" && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
     e.preventDefault();
-    // on a page view the search bar is hidden: its filter is the search box
-    const box = view.hidden ? q : $<HTMLInputElement>("cat-q");
-    box.focus();
-    box.select();
-  } else if (e.key === "Escape" && !typing && (!view.hidden || !settingsView.hidden)) {
-    goBack();
+    // Settings has no search box: leave it for home, where the box is
+    if (!settingsView.hidden) {
+      location.hash = "";
+      route();
+    }
+    q.focus();
+    q.select();
+  } else if (e.key === "Escape" && t !== q && !document.querySelector(":popover-open")) {
+    // the box handles its own Escape, and so does an open dropdown
+    if (q.value) {
+      close();
+      q.focus();
+    } else if (!typing && (!view.hidden || !settingsView.hidden)) goBack();
   }
 });
 
@@ -131,32 +166,12 @@ document.addEventListener("click", (e) => {
   }
 });
 
-// Pin toggle button with Undo toast
-const syncPinButtons = (k: string | undefined, now: (b: HTMLElement) => boolean) => {
-  for (const o of document.querySelectorAll<HTMLElement>(".pb")) if (!k || o.dataset.k === k) setPinned(o, now(o));
-};
-document.addEventListener("click", (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>(".pb");
-  if (!b) return;
-  e.preventDefault();
-  const { u, n, k } = b.dataset as { u: string; n: string; k: string };
-  const flip = () => {
-    const pinned = togglePin(u, n);
-    syncPinButtons(k, () => pinned);
-    renderPins($("pins"));
-    return pinned;
-  };
-  const pinned = flip();
-  showToast(pinned ? `Pinned ${n}` : `Unpinned ${n}`, flip);
-});
-
-on("pins", () => syncPinButtons(undefined, (o) => isPinned(o.dataset.u!)));
 on("prefs", async () => {
   await ensureNsfw();
   syncNsfwTile();
   route();
 });
-// the gear and the brand lead away from the results, so the query goes: otherwise it wins the route
+// the gear and the brand lead somewhere else, so the query goes: otherwise the overlay stays on top
 on("open-settings", () => {
   q.value = "";
   if (location.hash === "#settings") route();
@@ -178,8 +193,7 @@ async function boot(): Promise<void> {
   try {
     seed = await loadSeed();
   } catch {
-    st.hidden = false;
-    st.textContent = "Could not load the link data. Check your connection and reload.";
+    showToast("Could not load the link data. Check your connection and reload.");
     return;
   }
   const kv = idbKV();

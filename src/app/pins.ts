@@ -5,7 +5,7 @@ import { anchor } from "./nav";
 import { plate } from "./plate";
 import { prefs, save, type Pin } from "./store";
 
-const starter = (): Pin[] => STARTER.map((s) => [s.u, s.n, 0]);
+const starter = (): Pin[] => STARTER.map((s) => [s.u, s.n]);
 
 /** What the home screen shows: your sites, or the starter set until you first change it. */
 export const shelf = (): Pin[] => (prefs.own || prefs.pins.length ? prefs.pins : starter());
@@ -30,7 +30,7 @@ export function togglePin(url: string, name: string): boolean {
   claim();
   const i = find(prefs.pins, url);
   if (i >= 0) prefs.pins.splice(i, 1);
-  else prefs.pins.push([url, name, 0]);
+  else prefs.pins.push([url, name]);
   save();
   return i < 0;
 }
@@ -46,16 +46,9 @@ export function addPin(raw: string, name: string): boolean {
   }
   if (!/^https?:$/.test(u.protocol) || !u.hostname.includes(".") || isPinned(u.href)) return false;
   claim();
-  prefs.pins.push([u.href, name.trim() || u.hostname.replace(/^www\./, ""), 0]);
+  prefs.pins.push([u.href, name.trim() || u.hostname.replace(/^www\./, "")]);
   save();
   return true;
-}
-
-export function bump(url: string): void {
-  const i = find(prefs.pins, url);
-  if (i < 0) return;
-  prefs.pins[i]![2]++;
-  save();
 }
 
 /** Put the shelf in the order the tiles were dragged into. */

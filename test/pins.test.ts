@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { bump, isPinned, renderPins, reorderPins, togglePin } from "../src/app/pins";
+import { isPinned, renderPins, reorderPins, togglePin } from "../src/app/pins";
 import { prefs } from "../src/app/store";
 import { STARTER } from "../src/shared/starter";
 
@@ -16,10 +16,7 @@ describe("pins unit tests", () => {
     const added = togglePin("https://example.com/", "Example");
     expect(added).toBe(true);
     expect(isPinned("https://example.com/")).toBe(true);
-    expect(prefs.pins).toEqual([["https://example.com/", "Example", 0]]);
-
-    bump("https://example.com/");
-    expect(prefs.pins[0]![2]).toBe(1);
+    expect(prefs.pins).toEqual([["https://example.com/", "Example"]]);
 
     const removed = togglePin("https://example.com/", "Example");
     expect(removed).toBe(false);
@@ -109,7 +106,6 @@ describe("pins unit tests", () => {
 
     // 3. Order is insertion order; clicking does not reshuffle tiles, dragging does
     togglePin("https://second.example/", "Second");
-    bump("https://second.example/");
     expect(prefs.pins.slice(-2).map((p) => p[1])).toEqual(["Test", "Second"]);
     reorderPins(["https://second.example/", ...prefs.pins.map((p) => p[0]).filter((u) => u !== "https://second.example/")]);
     expect(prefs.pins[0]![1]).toBe("Second");

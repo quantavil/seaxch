@@ -11,14 +11,10 @@ export function anchor(url: string, cls = "", text?: string): HTMLAnchorElement 
   return a;
 }
 
-/** Programmatic open (Enter, chips, rows); `tab` forces a new tab (Ctrl/Cmd+Enter). Returns true when a new tab was opened. */
-export function openUrl(url: string, tab = false): boolean {
-  if (prefs.newTab || tab) {
-    window.open(url, "_blank", "noopener,noreferrer");
-    return true;
-  }
-  location.assign(url);
-  return false;
+/** Programmatic open (Enter, web chips); `tab` forces a new tab (Ctrl/Cmd+Enter). */
+export function openUrl(url: string, tab = false): void {
+  if (prefs.newTab || tab) window.open(url, "_blank", "noopener,noreferrer");
+  else location.assign(url);
 }
 
 /** Host without `www.`, for recents and labels. */

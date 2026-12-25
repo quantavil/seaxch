@@ -47,7 +47,7 @@ function choice<T extends string>(label: string, options: readonly (readonly [T,
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", label);
   for (const [value, text] of options) {
-    const b = el("button", "keycap opt-btn", text);
+    const b = el("button", "btn opt-btn", text);
     b.type = "button";
     b.setAttribute("aria-pressed", String(value === current));
     b.addEventListener("click", () => {
@@ -60,7 +60,7 @@ function choice<T extends string>(label: string, options: readonly (readonly [T,
 }
 
 function action(text: string, onClick: () => void): HTMLButtonElement {
-  const b = el("button", "keycap btn-sec", text);
+  const b = el("button", "btn", text);
   b.type = "button";
   b.addEventListener("click", onClick);
   return b;
@@ -79,8 +79,8 @@ function engineRow(key: string): HTMLElement | null {
   const icon = el("span", "engine-icon");
   icon.innerHTML = engineSvg(e.k, 16);
   const label = el("div", "engine-item-label");
-  label.append(icon, el("span", "engine-name", e.n));
-  const on = switchEl(`Show ${e.n} in the dock`, !prefs.disabledEngines.includes(e.k), (checked) => {
+  label.append(icon, el("span", "", e.n));
+  const on = switchEl(`Show ${e.n} in web search`, !prefs.disabledEngines.includes(e.k), (checked) => {
     prefs.disabledEngines = checked ? prefs.disabledEngines.filter((x) => x !== e.k) : [...prefs.disabledEngines, e.k];
     save();
     syncDock();
@@ -90,7 +90,7 @@ function engineRow(key: string): HTMLElement | null {
 }
 
 function enginesCard(): HTMLElement {
-  const list = el("div", "engine-sort-list rows");
+  const list = el("div", "rows");
   list.append(...prefs.engines.flatMap((k) => engineRow(k) ?? []));
   sortable(list, {
     item: ".engine-sort-item",
@@ -132,7 +132,7 @@ function exportPins(): void {
 }
 
 function importPinsButton(): HTMLLabelElement {
-  const label = el("label", "keycap btn-sec file-btn", "Import");
+  const label = el("label", "btn file-btn", "Import");
   const file = el("input");
   file.type = "file";
   file.accept = ".json";
@@ -183,15 +183,12 @@ function homeCard(): HTMLElement {
 // ---------- the page ----------
 export function renderSettingsPage(container: HTMLElement): void {
   const head = el("div", "settings-head");
-  const title = el("div", "settings-page-title");
-  title.append(el("h1", "", "Settings"), el("p", "settings-page-sub", "Stored in this browser only."));
-  head.append(title);
-
+  head.append(el("h1", "", "Settings"), el("p", "settings-page-sub", "Stored in this browser only."));
 
   const behaviour: HTMLElement[] = [
     row(
-      "Appearance",
-      "Theme selection",
+      "Theme",
+      "System follows your device",
       choice("Theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]] as const, prefs.theme, (t: Theme) => {
         prefs.theme = t;
         save();
@@ -222,13 +219,12 @@ export function renderSettingsPage(container: HTMLElement): void {
   const data = [
     toggleRow(
       "Site icons",
-      "Fetch icons for your sites and recent links from DuckDuckGo, which then sees their hostnames. Off shows letter tiles.",
+      "Fetch icons for your sites from DuckDuckGo, which then sees their hostnames. Off shows letter tiles.",
       prefs.icons,
       (on) => {
         prefs.icons = on;
         save();
         renderPins($("pins"));
-        emit("recents");
       },
     ),
     row("Back up your sites", "Export or import them as a file", (() => {
@@ -244,5 +240,5 @@ export function renderSettingsPage(container: HTMLElement): void {
 
   const grid = el("div", "settings-page-grid");
   grid.append(homeCard(), enginesCard(), card("While you type", rows(suggestRow())), card("Appearance & behaviour", rows(...behaviour)), card("Privacy & data", rows(...data)));
-  container.replaceChildren(head, grid);
+  container.replaceChildren(head, grid, el("p", "setting-desc", "Category icons: Twemoji, CC BY 4.0."));
 }
