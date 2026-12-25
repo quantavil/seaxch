@@ -1,4 +1,4 @@
-/** "Add a bookmark" dialog for the shelf. Lazy: the shelf's Add tile imports it on first tap. */
+/** "Add a site" dialog for the shelf. Lazy: the shelf's Add tile imports it on first tap. */
 import { el } from "./dom";
 import { addPin } from "./pins";
 import { showToast } from "./toast";
@@ -26,11 +26,11 @@ export function openBookmarkDialog(done: () => void): void {
   err.hidden = true;
   const cancel = el("button", "btn", "Cancel");
   cancel.type = "button";
-  const save = el("button", "btn bm-save", "Add to shelf");
+  const save = el("button", "btn bm-save", "Add site");
   save.type = "submit";
   const row = el("div", "bm-act");
   row.append(cancel, save);
-  const heading = el("h2", "", "Add a bookmark");
+  const heading = el("h2", "", "Add a site");
   heading.id = "bm-title";
   dlg.setAttribute("aria-labelledby", heading.id);
   form.append(heading, urlL, nameL, err, row);
@@ -45,7 +45,7 @@ export function openBookmarkDialog(done: () => void): void {
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     if (!addPin(url.value, name.value)) {
-      err.textContent = "Enter a valid http(s) address that is not already on your shelf.";
+      err.textContent = "Enter a web address that is not already among your sites.";
       err.hidden = false;
       url.focus();
       return;

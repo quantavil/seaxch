@@ -10,7 +10,7 @@ import { showToast } from "./toast";
 
 const card = (title: string, ...body: HTMLElement[]) => {
   const c = el("div", "settings-card");
-  c.append(el("h3", "", title), ...body);
+  c.append(el("h2", "", title), ...body);
   return c;
 };
 
@@ -238,13 +238,10 @@ export function renderSettingsPage(container: HTMLElement): void {
       box.append(action("Export", exportPins), importPinsButton());
       return box;
     })()),
-    row("Recent", "Clear the links you opened recently", action("Clear", () => {
-      clearRecents();
-      showToast("Recent history cleared");
-    })),
+    row("Recent", "Clear the links you opened recently", action("Clear", () => showToast("Recent sites cleared", clearRecents()))),
   ];
 
   const grid = el("div", "settings-page-grid");
   grid.append(homeCard(), enginesCard(), card("While you type", rows(suggestRow())), card("Appearance & behaviour", rows(...behaviour)), card("Privacy & data", rows(...data)));
-  container.replaceChildren(head, grid, el("p", "setting-desc", "Category icons: Twemoji, CC BY 4.0."));
+  container.replaceChildren(head, grid);
 }

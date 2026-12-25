@@ -74,10 +74,10 @@ describe("build output", () => {
     expect(csp).toContain("raw.githubusercontent.com");
     // suggestions are JSONP <script>s: exactly the engines that answer one are allowed, nothing else
     expect(csp).toContain("script-src 'self' https://suggestqueries.google.com https://suggest.yandex.com;");
-    // the only images in the markup are category icons, all from the one same-origin sprite
-    const images = [...html.matchAll(/<img\b[^>]*\bsrc="([^"]*)"/g)].map((m) => m[1]!.split("#")[0]);
-    expect(new Set(images).size).toBe(1);
-    expect(images[0]).toMatch(/^emoji\.[0-9a-f]{10}\.svg$/);
+    // no external or sprite images in the initial markup: every icon is inline SVG
+    expect(/<img\b/i.test(html)).toBe(false);
+    const files = await readdir(out);
+    expect(files.some((f) => /^emoji\./.test(f))).toBe(false);
   });
   test("dock chips come from the engine registry, Google first", async () => {
     const html = await read("index.html");
@@ -92,7 +92,7 @@ describe("build output", () => {
   test("service worker precaches the seed and all js, but NOT the NSFW file", async () => {
     const sw = await read("sw.js");
     const files = await readdir(out);
-    for (const f of files.filter((n) => /^(seed|main|core|updater|emoji|ui)\..*\.(json|js|svg|woff2)$/.test(n))) expect(sw).toContain(f);
+    for (const f of files.filter((n) => /^(seed|main|core|updater|ui)\..*\.(json|js|woff2)$/.test(n))) expect(sw).toContain(f);
     expect(sw).not.toContain(files.find((n) => n.startsWith("nsfw."))!);
   });
   test("--no-nsfw leaves no trace of NSFW in dist", async () => {

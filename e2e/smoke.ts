@@ -413,6 +413,96 @@ try {
   check("phone: the brand is at least 44px", brand.width >= 43.5 && brand.height >= 43.5, brand);
   await mctx.close();
 } finally {
+  // ---------- screens keep their state (each of these was once broken) ----------
+  const rctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: "block" });
+  const rp = await rctx.newPage();
+  const thrown: string[] = [];
+  rp.on("pageerror", (e) => thrown.push(e.message));
+  const goHash = async (h: string) => {
+    await rp.evaluate((x) => (location.hash = x), h);
+    await rp.waitForTimeout(400);
+  };
+  const stored = () => rp.evaluate(() => JSON.parse(localStorage.getItem("fh1") ?? "{}"));
+  await rp.goto(BASE);
+  await rp.waitForSelector("#cats .cat");
+  await rp.waitForTimeout(600);
+  await goHash("video");
+  check("title: a category names itself", /Movies/.test(await rp.title()), await rp.title());
+  await goHash("%");
+  check("route: a mangled address falls back to home", (await rp.isVisible("#home")) && thrown.length === 0, thrown);
+
+  if (await rp.locator("#t-posts").count()) {
+    await goHash("posts");
+    await rp.click('.doc a.n[href^="#posts/"]');
+    await rp.waitForSelector(".post-body");
+    check("posts: no wrapped line or rule is left as text", (await rp.locator(".post-body p", { hasText: /^\*\*\*$/ }).count()) === 0);
+    check("posts: an in-app link is not recorded in Recent", !((await stored()).recents ?? []).length);
+    await rp.evaluate(() => scrollTo(0, 600));
+    await rp.fill("#q", "vlc");
+    await rp.waitForTimeout(300);
+    await rp.keyboard.press("Escape");
+    await rp.waitForTimeout(300);
+    check("posts: closing a search leaves the scroll as it was", (await rp.evaluate(() => scrollY)) === 600, await rp.evaluate(() => scrollY));
+    await rp.click(".post-back");
+    await rp.waitForTimeout(400);
+    check("posts: back from a post shows the list", (await rp.locator(".post-body").count()) === 0 && (await rp.innerText("#view h1")) === "Posts");
+  }
+
+  // the search heading for the section already in the address still jumps to it
+  await goHash("internet-tools");
+  const toList = async () => {
+    await rp.fill("#q", "password manager");
+    await rp.waitForTimeout(300);
+    await rp.click("#list a.crumb >> nth=0");
+    await rp.waitForTimeout(400);
+    return rp.evaluate(() => scrollY);
+  };
+  const first = await toList();
+  await rp.evaluate(() => scrollTo(0, 0));
+  check("search: the same heading jumps again", first > 0 && (await toList()) === first);
+
+  // the selected line of a cut-off card is never under its fade
+  await rp.fill("#q", "password manager");
+  await rp.waitForTimeout(300);
+  await rp.keyboard.press("ArrowDown");
+  for (let i = 0; i < 9; i++) await rp.keyboard.press("ArrowRight");
+  check(
+    "search: the selected line is clear of the fade",
+    await rp.evaluate(() => {
+      const line = document.querySelector("#list .ln.on")!.getBoundingClientRect();
+      const box = document.querySelector("#list .card.on .lines")!;
+      const r = box.getBoundingClientRect();
+      const fade = box.classList.contains("clip") ? 1.4 * parseFloat(getComputedStyle(box).lineHeight) : 0;
+      return line.bottom <= r.bottom - fade + 1;
+    }),
+  );
+  await rp.fill("#q", "");
+
+  // shelf: Undo puts a tile back in its place; Escape ends editing
+  await rp.evaluate(() => localStorage.setItem("fh1", JSON.stringify({ ev: 2, own: 1, pins: [["https://a.example/", "A"], ["https://b.example/", "B"]] })));
+  await goHash("");
+  await rp.reload();
+  await rp.waitForSelector("#pins a.pin");
+  await rp.click("#edit");
+  await rp.click(".rm >> nth=0");
+  await rp.click(".toast-undo");
+  check("shelf: Undo restores the order", (await rp.locator("#pins a.pin .lb").allInnerTexts()).join() === "A,B");
+  await rp.keyboard.press("Escape");
+  check("shelf: Escape ends editing", (await rp.locator("#pins.edit").count()) === 0);
+  await rp.click("#pins a.pin >> nth=0", { button: "right" });
+  check("shelf: a right click is not a visit", !((await stored()).recents ?? []).length);
+
+  await rp.evaluate(() => localStorage.setItem("fh1", JSON.stringify({ ev: 2, star: 1 })));
+  await rp.reload();
+  await rp.waitForSelector("#cats .cat");
+  if (await rp.locator("#t-posts").count()) {
+    await goHash("posts");
+    check("picks only: posts are all still listed", (await rp.locator("#view .doc .ln").count()) > 12);
+  }
+  await goHash("video");
+  check("picks only: the page says so", /picks only/.test(await rp.innerText("#view .lede")));
+  await rctx.close();
+
   await browser.close();
   server?.kill();
 }

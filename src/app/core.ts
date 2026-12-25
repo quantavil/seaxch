@@ -6,7 +6,7 @@ import { setEngineOrder } from "./dock";
 import { $, copyText, emit, idle, on } from "./dom";
 import { idbKV } from "./kv";
 import { bareHost } from "./nav";
-import { renderPins, reorderPins } from "./pins";
+import { reorderPins } from "./pins";
 import { bindResultKeys, clearSelection, growLimit, hideResults, resetLimit, showResults } from "./results";
 import { showView } from "./section-view";
 import { renderSettingsPage } from "./settings";
@@ -26,7 +26,14 @@ let hasNavigated = false;
 let homeY = 0; // where the home screen was scrolled to when it was last left
 let shown = ""; // the screen's address, without its section
 
-const screenKey = () => decodeURIComponent(location.hash.slice(1).split("?")[0] || "");
+const screenKey = () => {
+  const raw = location.hash.slice(1).split("?")[0] || "";
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw; // a mangled address is just an unknown one
+  }
+};
 
 const goBack = () => {
   if (hasNavigated && history.length > 1) history.back();
@@ -46,7 +53,7 @@ function route(): void {
   document.querySelector<HTMLElement>(":popover-open")?.hidePopover();
   clr.hidden = lnk.hidden = !q.value;
   const key = screenKey();
-  const postSlug = key.startsWith("posts/") ? decodeURIComponent(key.slice(6)) : "";
+  const postSlug = key.startsWith("posts/") ? key.slice(6) : "";
   const page = key === "settings" || postSlug ? undefined : visiblePages().find((p) => p.k === key);
   const showVw = !!page || !!postSlug;
   const showSettings = key === "settings";
@@ -71,8 +78,12 @@ function route(): void {
     scrollTo(0, 0);
   }
   if (!home.hidden && !homeWasShown) scrollTo(0, homeY);
-  if (postSlug) void import("./post-view").then((m) => m.showPost(postSlug, view));
-  else if (page) showView(page, viewWasShown);
+  if (postSlug) void import("./post-view").then((m) => m.showPost(postSlug, viewWasShown, () => screenKey() === key));
+  else {
+    // tabs and history entries say which screen they are (a post names itself once it has loaded)
+    document.title = page ? `${page.n} · Seaxch` : showSettings ? "Settings · Seaxch" : "Seaxch";
+    if (page) showView(page, viewWasShown);
+  }
   if (term) showResults(term);
   else hideResults();
 }
@@ -162,13 +173,15 @@ addEventListener("keydown", (e: KeyboardEvent) => {
   }
 });
 
-// Record recents on main link clicks only (extras like Subreddit/Discord are not sites)
-document.addEventListener("click", (e) => {
+// Record recents on main link clicks only (extras like Subreddit/Discord are not sites), middle click included
+const record = (e: MouseEvent) => {
+  if (e.type === "auxclick" && e.button !== 1) return;
   const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a.n");
-  if (a && a.href) {
-    addRecent(a.href, a.textContent?.trim() || bareHost(a), bareHost(a));
-  }
-});
+  // an in-app address (a post in the list) is not a site
+  if (a && !a.getAttribute("href")?.startsWith("#")) addRecent(a.href, a.textContent?.trim() || bareHost(a), bareHost(a));
+};
+document.addEventListener("click", record);
+document.addEventListener("auxclick", record);
 
 on("prefs", async () => {
   if (prefs.nsfw && !(await ensureNsfw())) {
@@ -186,16 +199,21 @@ on("open-settings", () => {
   if (location.hash === "#settings") route();
   else location.hash = "#settings";
 });
-document.querySelector(".brand")!.addEventListener("click", () => {
-  if (!q.value) return;
-  close();
+document.querySelector<HTMLElement>(".brand")!.addEventListener("click", (e) => {
+  if (q.value && !e.ctrlKey && !e.metaKey && !e.shiftKey) close();
 });
 
 // ---------- boot ----------
 async function boot(): Promise<void> {
   sortable($("dock-engines"), { item: ".dock-chip", axis: "x", onSort: setEngineOrder });
-  // tiles drag only while the shelf is being edited
-  sortable($("pins"), { item: ".pins.edit .pin-wrap", axis: "x", onSort: (urls) => { reorderPins(urls); renderPins($("pins")); } });
+  // tiles drag only while the shelf is being edited, by mouse or finger; visited sites keep their own order
+  sortable($("pins"), {
+    item: ".pins.edit .pin-wrap:not(.visited)",
+    ignore: ".rm",
+    touch: true,
+    axis: "x",
+    onSort: reorderPins, // the tiles are already in place; rebuilding them would drop the finger's target
+  });
   bindNsfwTile();
   let seed: Seed;
   try {

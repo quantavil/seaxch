@@ -5,12 +5,15 @@
  *   - a lazy `posts.<hash>.json` bundle containing the markdown bodies of the latest 12 posts
  */
 import type { PageData, Section } from "../shared/types";
+import { docsFetcher, fetchWithRetry } from "./fetch-docs";
 
 const POSTS_API = "https://api.github.com/repos/fmhy/edit/contents/docs/posts";
+const POSTS_JSDELIVR_API = "https://data.jsdelivr.com/v1/packages/gh/fmhy/edit@main?structure=flat";
 const POSTS_SITE = "https://fmhy.net/posts/";
 const NATIVE_POST_COUNT = 12;
 
-type GhEntry = { name: string; download_url?: string; type: string };
+type GhEntry = { name: string; type: string };
+type JsDelivrFlat = { files?: { name: string }[] };
 export type PostMeta = {
   slug: string;
   title: string;
@@ -23,29 +26,6 @@ export type PostsBundle = {
   order: string[];
   items: Record<string, { t: string; d: string; a: string; b: string }>;
 };
-
-const RETRYABLE = new Set([429, 500, 502, 503, 504]);
-const UA = "seaxch-build";
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-async function getText(url: string, accept?: string): Promise<string> {
-  let lastErr: unknown;
-  for (let attempt = 1; attempt <= 4; attempt++) {
-    try {
-      const headers: Record<string, string> = { "User-Agent": UA };
-      if (accept) headers.Accept = accept;
-      const res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
-      if (res.ok) return await res.text();
-      if (!RETRYABLE.has(res.status) || attempt === 4) throw new Error(`HTTP ${res.status}`);
-      lastErr = new Error(`HTTP ${res.status}`);
-    } catch (e) {
-      lastErr = e;
-      if (attempt === 4) break;
-    }
-    await sleep(400 * 2 ** (attempt - 1));
-  }
-  throw lastErr;
-}
 
 /** Parse minimal YAML frontmatter + author tag + markdown body from a VitePress post. */
 function parsePost(slug: string, md: string): PostMeta | null {
@@ -116,20 +96,34 @@ export function buildPostsBundle(posts: readonly PostMeta[]): PostsBundle {
   return { order, items };
 }
 
-/** Fetch all posts from GitHub API + raw markdown (concurrency 3 with retry). */
+async function listPostFiles(): Promise<string[]> {
+  try {
+    const text = await fetchWithRetry(POSTS_API, 2, "application/vnd.github+json");
+    const entries = JSON.parse(text) as GhEntry[];
+    const files = entries.filter((x) => x.type === "file" && x.name.endsWith(".md")).map((x) => x.name);
+    if (files.length) return files;
+  } catch {
+    /* fall through to jsDelivr index */
+  }
+  const text = await fetchWithRetry(POSTS_JSDELIVR_API, 3);
+  const data = JSON.parse(text) as JsDelivrFlat;
+  return (data.files ?? [])
+    .map((f) => f.name)
+    .filter((n) => n.startsWith("/docs/posts/") && n.endsWith(".md") && !n.slice("/docs/posts/".length).includes("/"))
+    .map((n) => n.slice("/docs/posts/".length));
+}
+
+/** Fetch all posts from GitHub API / raw markdown with jsDelivr fallback (concurrency 3 with retry). */
 export async function fetchPosts(): Promise<PostMeta[]> {
-  const raw = await getText(POSTS_API, "application/vnd.github+json");
-  const entries = JSON.parse(raw) as GhEntry[];
-  const files = entries.filter((x) => x.type === "file" && x.name.endsWith(".md") && x.download_url);
+  const files = await listPostFiles();
   const queue = [...files];
   const out: PostMeta[] = [];
+  const read = docsFetcher();
   await Promise.all(
     Array.from({ length: 3 }, async () => {
-      for (let f = queue.shift(); f; f = queue.shift()) {
+      for (let name = queue.shift(); name; name = queue.shift()) {
         try {
-          const md = await getText(f.download_url!);
-          const slug = f.name.replace(/\.md$/, "");
-          const meta = parsePost(slug, md);
+          const meta = parsePost(name.replace(/\.md$/, ""), await read("posts/" + name));
           if (meta && meta.date) out.push(meta);
         } catch {
           /* skip individual post that failed to fetch */

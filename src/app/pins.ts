@@ -35,6 +35,19 @@ export function togglePin(url: string, name: string): boolean {
   return i < 0;
 }
 
+/** Take a site off the shelf. Returns how to put it back in the same place. */
+export function removePin(url: string): (() => void) | undefined {
+  claim();
+  const i = find(prefs.pins, url);
+  if (i < 0) return undefined;
+  const [removed] = prefs.pins.splice(i, 1);
+  save();
+  return () => {
+    prefs.pins.splice(i, 0, removed!);
+    save();
+  };
+}
+
 /** Adds a hand-typed bookmark. Returns false when it is not an http(s) URL or is already on the shelf. */
 export function addPin(raw: string, name: string): boolean {
   const t = raw.trim();
@@ -61,11 +74,8 @@ export function reorderPins(urls: string[]): void {
 
 function tile(url: string, name: string, visited = false, host = ""): HTMLElement {
   const wrap = el("div", visited ? "pin-wrap visited" : "pin-wrap");
-  wrap.dataset.u = url;
   if (!visited) wrap.dataset.key = url;
   const a = anchor(url, "pin");
-  a.dataset.u = url;
-  if (!visited) a.dataset.key = url;
   if (host) a.title = host;
   a.draggable = false; // reordering is the app's own drag, not the browser's link drag
   a.append(plate(url, name), el("span", "lb", name));

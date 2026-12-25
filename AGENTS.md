@@ -7,7 +7,7 @@ Personal start page for the FMHY link directory. Static only, no framework, no a
 - `bun install` — Bun >= 1.4.2
 - `bun run build [--offline] [--no-nsfw] [--docs DIR] [--out DIR]` — parse pages, bundle, write `dist/`, enforce budgets
 - `bun run dev [port]` — serve `dist/` (`scripts/serve.ts`, default 8080)
-- `bun test` — parser, search, updater, NSFW, build, navigation, pins, favicon
+- `bun test` — parser, search, updater, NSFW, build, navigation, pins, favicon, Recent/undo, post markdown, downloads
 - `bunx tsc --noEmit` — typecheck
 - `bun run docs` — download upstream pages to `.cache/docs`
 - `bun run e2e` — Playwright (TypeScript, `e2e/smoke.ts`) browser suite against `dist/`: six viewports, search, category pages, the brand as the way home, pins, NSFW opt-in, offline, phone stability. Build first; it serves `dist/` itself. One-time browser: `bunx playwright install chromium`
@@ -29,9 +29,8 @@ Tokens live at the top of `src/app/style.css`.
 ## Architecture
 
 - `src/shared/parse.ts` — tolerant FMHY markdown parser; invariant: every `](http` lands in one stats bucket
-- `src/shared/svg.ts` — central static SVG art; no emoji characters anywhere in `src/`. Brand marks: DDG needs `fill-rule="evenodd"`. Reddit dispatches to site-wide `reddit.com/search`
-- `src/shared/pages.ts` — `PAGES`, FMHY's sidebar groups (`NAV`: home grid and page sidebar follow it) the Twemoji names (`EMOJI`) and accent hues (`HUE`). A new page goes in all four (`test/nav.test.ts` checks)
-- `src/build/sprite.ts` — packs those Twemoji (dev dependency, CC BY 4.0) into `dist/emoji.<hash>.svg`, used as `<img src="…#id">`; it costs the bundles nothing
+- `src/shared/svg.ts` — single source of truth for all static SVG art (UI chrome, brand mark, engine & extra-link logos, category outline icons, and line markers); zero emoji in UI/markup. Brand marks: DDG needs `fill-rule="evenodd"`. Reddit dispatches to site-wide `reddit.com/search`
+- `src/shared/pages.ts` — `PAGES`, FMHY's sidebar groups (`NAV`: home grid and page sidebar follow it), mirror bases (`RAW_BASE`, `JSDELIVR_BASE`), and accent hues (`HUE`). A new page goes in `PAGES`, `NAV`, `HUE`, and `src/shared/svg.ts` (`test/nav.test.ts` checks)
 - `src/build/template.ts` — SSR shell (header with the search panel, shelf, Recent, category grid) + strict CSP
 - Font: `@fontsource-variable/inter` (latin), copied by `build.ts` to `dist/ui.<hash>.woff2` with its licence; `@font-face` is prepended there, not in style.css. The per-category `[data-page]{--h:…}` rules are appended there too, from `HUE`
 - `src/app/main.ts` — critical path ≤6KB gzip (prefs, shelf, Recent, `?q=`). Never import `svg.ts` from here: it drags every icon into `main.js`. `core.ts` (routing, events, boot) lazy-loads the dataset and views
@@ -40,7 +39,8 @@ Tokens live at the top of `src/app/style.css`.
 - `src/app/search.ts` — uFuzzy over every link. The haystack includes section and sub-section names (without them "Bitwarden" never matches "password manager")
 - `src/app/yours.ts` — shelf + Recent matches; a `strong` one (name or host starts with the query) is preselected
 - `src/app/results.ts` — the overlay. Card order: Your sites, Suggestions, the list holding a spelled-out name, up to 3 topic lists (whole, picks first), then lists of single hits. ↑↓ steps by card (by line in the two short cards), ←→ through a card's lines only while one is selected
-- `src/app/section-view.ts` — page view: sidebar, every heading and line in FMHY's order, outline links with `aria-current` scroll marking (a column, or a popover when narrow), `?sec=sec-N[-M]` deep link (written with `replaceState`)
+- `src/app/section-view.ts` — page view: sidebar, every heading and line in FMHY's order, outline links with `aria-current` scroll marking (a column, or a popover when narrow), `?sec=` deep link: a heading id (`sec-N[-M]`, written with `replaceState`) or FMHY's anchor name. It is the only writer of `#view` (`mount`); `post-view.ts` mounts through it, so a re-route never rebuilds the screen under the reader
+- `src/shared/markdown.ts` — the block shapes FMHY's posts use (wrapped lines joined) and where their links go
 - `src/app/render.ts` — the one line, shared by page view and overlay. `descParts` drops site names a line's own links already carry
 - `src/app/plate.ts` — icon plate for the shelf and the "Your sites" card only. Letter monogram underneath, DuckDuckGo icon on top; Settings → Site icons turns it off. CSP `img-src` to that host is the only third-party allowance
 
@@ -53,9 +53,12 @@ Tokens live at the top of `src/app/style.css`.
 - No `innerHTML` with dataset; static SVGs only via `src/shared/svg.ts`. No inline `style=""` (CSP)
 - Enter: the selected line, else the first enabled web engine. The only automatic selection is a `strong` shelf/Recent match. Results render synchronously before Enter or arrows act (`flush`), so a fast typist never acts on the old query. External queries are never recorded in Recent
 - External search dispatch: the web chips (only while there is a query) and Enter. Engines live in `src/shared/engines.ts`; suggestions are opt-in JSONP (Google, Yandex)
-- Shelf: `prefs.own` false means "showing the starter set, nothing stored"; the first change copies the 10 starters into pins so they never vanish. Pins are `[url, name]` in insertion order, drag to reorder only in edit mode; clicks are not counted. `Alt+1..9` opens the nth tile. No on-tile numbering. Add tile always last, and it is the only way to add a site
+- Shelf: `prefs.own` false means "showing the starter set, nothing stored"; the first change copies the starters into pins so they never vanish. Pins are `[url, name]` in insertion order, drag (mouse or finger) to reorder only in edit mode, Escape leaves it; visited tiles never drag; clicks are not counted. `Alt+1..9` opens the nth tile. No on-tile numbering. Add tile always last, and it is the only way to add a site
 - Links open in the same tab by default (it is a home page); Ctrl/⌘-click or the setting for new tabs. `ev: 2` in stored prefs marks a deliberate `newTab`
 - Star icons mean FMHY picks only
+- Removing a tile and clearing Recent offer Undo; it restores the old place and visit count
+- Recent holds `http(s)` sites only, one per `canon(url)`; only `a.n` links and shelf tiles count, so prose links in posts carry no class
+- "Picks only" says so under the page title and never filters Posts
 - No back button: the brand is the way home (the owner's call). Escape still steps back
 - Settings has no search box; `/` or Ctrl+K there goes home to it
 - Autofocus the box only on home: on a page the arrows and space must scroll

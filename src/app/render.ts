@@ -3,19 +3,35 @@
  * Page views and search cards share it. Nothing from the dataset ever goes through innerHTML.
  */
 import { F_INDEX, F_STAR, F_TOP } from "../shared/types";
-import { extraSvg } from "../shared/svg";
+import { extraSvg, iconSvg } from "../shared/svg";
 import type { Row } from "./model";
 import { el } from "./dom";
 import { anchor } from "./nav";
 
-/** One Twemoji from the build's sprite: a page's icon or a line marker. */
-export function emoji(id: string, size: number, label = ""): HTMLImageElement {
-  const img = el("img", "em");
-  img.src = `${__EMOJI__}#${id}`;
-  img.width = img.height = size;
-  img.alt = label;
-  if (label) img.title = label;
-  return img;
+/** A long page repeats the same few SVGs a thousand times: parse each once, then clone. */
+const parsed = new Map<string, Node>();
+function art(key: string, svg: string): Node {
+  let node = parsed.get(key);
+  if (!node) {
+    const t = el("template");
+    t.innerHTML = svg;
+    parsed.set(key, (node = t.content.firstChild!));
+  }
+  return node.cloneNode(true);
+}
+
+/** One static SVG icon (category or line marker) from src/shared/svg.ts. */
+export function icon(id: string, size: number, label = ""): HTMLSpanElement {
+  const s = el("span", `ic ic-${id}`);
+  s.append(art(`${id} ${size}`, iconSvg(id, size)));
+  if (label) {
+    s.setAttribute("role", "img");
+    s.setAttribute("aria-label", label);
+    s.title = label;
+  } else {
+    s.setAttribute("aria-hidden", "true");
+  }
+  return s;
 }
 
 /** The words of a query, to highlight where they appear. */
@@ -52,16 +68,16 @@ function extra(label: string, url: string, re?: RegExp): HTMLAnchorElement {
   if (svg) {
     a.title = label;
     a.setAttribute("aria-label", label);
-    a.innerHTML = svg;
+    a.append(art(`extra ${label.toLowerCase()}`, svg));
   } else a.append(...marked(label, re));
   return a;
 }
 
 export function lineEl(r: Row, re?: RegExp): HTMLLIElement {
   const li = el("li", "ln");
-  if (r.f & F_TOP) li.append(emoji("top", 18, "Top pick by FMHY"));
-  else if (r.f & F_STAR) li.append(emoji("star", 18, "Starred by FMHY"));
-  if (r.f & F_INDEX) li.append(emoji("index", 18, "Index / Directory"));
+  if (r.f & F_TOP) li.append(icon("top", 15, "Top pick by FMHY"));
+  else if (r.f & F_STAR) li.append(icon("star", 15, "Starred by FMHY"));
+  if (r.f & F_INDEX) li.append(icon("index", 14, "Index / Directory"));
 
   const name = anchor(r.u, "n");
   name.dir = "auto";

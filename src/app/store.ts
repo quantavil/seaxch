@@ -1,5 +1,6 @@
 /** Synchronous per-browser preferences. One localStorage key, always wrapped: storage can be blocked or full. */
 import { DEFAULT_ENGINES, LEGACY_ENGINE_ORDER, engineOf } from "../shared/engines";
+import { canon } from "../shared/links";
 import { emit } from "./dom";
 
 export type Pin = [url: string, name: string];
@@ -123,28 +124,43 @@ addEventListener("storage", (e: StorageEvent) => {
   emit("prefs");
 });
 
+/** Recent holds sites only (never an in-app `#` address), one entry per site however its address is written. */
 export function addRecent(url: string, name: string, host: string): void {
-  if (!url || !name) return;
-  const i = prefs.recents.findIndex((r) => r[0] === url);
+  if (!/^https?:\/\//i.test(url) || !name) return;
+  const k = canon(url);
+  const i = prefs.recents.findIndex((r) => canon(r[0]) === k);
   const count = i >= 0 ? (prefs.recents[i]![3] ?? 1) + 1 : 1;
   if (i >= 0) prefs.recents.splice(i, 1);
   prefs.recents.unshift([url, name, host, count]);
   if (prefs.recents.length > 16) prefs.recents.pop();
+  saveRecents();
+}
+
+function saveRecents(): void {
   save();
   emit("recents");
 }
 
-export function removeRecent(url: string): Recent | undefined {
+/** Forget one site. Returns how to put it back where it was, visit count and all. */
+export function removeRecent(url: string): (() => void) | undefined {
   const i = prefs.recents.findIndex((r) => r[0] === url);
   if (i < 0) return undefined;
   const [removed] = prefs.recents.splice(i, 1);
-  save();
-  emit("recents");
-  return removed;
+  saveRecents();
+  return () => {
+    prefs.recents.splice(i, 0, removed!);
+    saveRecents();
+  };
 }
 
-export function clearRecents(): void {
+/** Forget them all. Returns how to bring them back (behind anything opened since). */
+export function clearRecents(): () => void {
+  const before = prefs.recents;
   prefs.recents = [];
-  save();
-  emit("recents");
+  saveRecents();
+  return () => {
+    const have = new Set(prefs.recents.map((r) => canon(r[0])));
+    prefs.recents = [...prefs.recents, ...before.filter((r) => !have.has(canon(r[0])))].slice(0, 16);
+    saveRecents();
+  };
 }

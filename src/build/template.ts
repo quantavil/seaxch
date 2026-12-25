@@ -1,17 +1,15 @@
 import { createHash } from "node:crypto";
 import { PAGES, NAV, NSFW_KEY, NSFW_TITLE, POSTS_KEY, POSTS_TITLE } from "../shared/pages";
 import { FAVICON_HOST } from "../shared/favicon";
-import { FAVICON_SVG, checkSvg, closeSvg, linkSvg, pencilSvg, trashSvg, markSvg, searchSvg, gearSvg, chipInner } from "../shared/svg";
+import { FAVICON_SVG, checkSvg, closeSvg, iconSvg, linkSvg, pencilSvg, trashSvg, markSvg, searchSvg, gearSvg, chipInner } from "../shared/svg";
 import { ENGINES } from "../shared/engines";
 
 export type TemplateInput = {
   css: string;
   mainJs: string;
-  counts: Record<string, number>;
   hasNsfw: boolean;
   postsSubs?: string[] | null;
   font: string;
-  emoji: string;
   /** home grid, in order: a page and the names of its first sections */
   grid: { k: string; subs: string[] }[];
 };
@@ -24,7 +22,7 @@ const FAVICON = "data:image/svg+xml," + encodeURIComponent(FAVICON_SVG);
 
 export function renderHtml(t: TemplateInput): string {
   const pageName = Object.fromEntries(PAGES.map((p) => [p.k, p.n]));
-  const icon = (id: string) => `<span class="cat-ico"><img class="em" src="${t.emoji}#${id}" width="22" height="22" alt=""></span>`;
+  const icon = (id: string) => `<span class="cat-ico">${iconSvg(id, 20)}</span>`;
   const card = (k: string, name: string, subs: string, extra = "") =>
     `<a class="cat${extra}" id="t-${k}" data-page="${k}" href="#${k}">${icon(k)}<b>${esc(name)}</b><span>${subs}</span></a>`;
   // NSFW is opt-in but never invisible: when the build ships it, its card is always listed ("Off" until one tap turns it on)
@@ -32,7 +30,6 @@ export function renderHtml(t: TemplateInput): string {
   const nsfw = t.hasNsfw ? card(NSFW_KEY, NSFW_TITLE, "<i>Off</i>", " off") : "";
   const grid = t.grid.map((g) => card(g.k, pageName[g.k]!, esc(g.subs.join(", ")))).join("") + posts + nsfw;
   if (t.grid.length !== NAV.flatMap((g) => g.pages).length) throw new Error("home grid does not list every page");
-  const searchLabel = "Search";
 
   const chips = ENGINES.map(
     (e) => `<button type="button" class="dock-chip" data-engine="${e.k}" data-key="${e.k}" aria-label="Search ${esc(e.n)}">${chipInner(e, 14)}</button>`,
@@ -71,9 +68,9 @@ export function renderHtml(t: TemplateInput): string {
 <link rel="preload" as="font" type="font/woff2" href="${t.font}" crossorigin>
 <link rel="modulepreload" href="${t.mainJs}">
 <style>${t.css}</style></head><body><header class="top"><a href="#" class="brand" aria-label="Seaxch home" title="Home"><span class="mk">${markSvg(16)}</span><span class="brand-text">Seaxch</span></a><div class="bar" id="bar" role="search"><div class="panel" id="panel">
-<div class="field">${SEARCH_ICON}<input id="q" type="search" placeholder="Search" aria-label="${searchLabel}" role="combobox" aria-expanded="false" aria-controls="list" aria-autocomplete="list" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" dir="auto"><kbd class="slash" aria-hidden="true">/</kbd><button id="lnk" type="button" aria-label="Copy a link to this search" title="Copy a link to this search" hidden>${linkSvg(18)}</button><button id="clr" type="button" aria-label="Clear search" hidden>${closeSvg(18)}</button></div>
+<div class="field">${SEARCH_ICON}<input id="q" type="search" placeholder="Search" aria-label="Search" role="combobox" aria-expanded="false" aria-controls="list" aria-autocomplete="list" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" dir="auto"><kbd class="slash" aria-hidden="true">/</kbd><button id="lnk" type="button" aria-label="Copy a link to this search" title="Copy a link to this search" hidden>${linkSvg(18)}</button><button id="clr" type="button" aria-label="Clear search" hidden>${closeSvg(18)}</button></div>
 <div class="dock-engine-row" id="dock-engines" role="group" aria-label="Search the web instead">${chips}</div>
-<div class="meta"><p id="count"></p><button id="detail" type="button" class="btn" aria-pressed="true">Detailed view</button></div>
+<div class="meta" id="meta" hidden><p id="count"></p><button id="detail" type="button" class="btn" aria-pressed="true">Detailed view</button></div>
 <div class="fchips" id="fchips" role="group" aria-label="Filter results by category"></div>
 <div class="results" id="results"><p id="empty" hidden></p><div id="list" role="listbox" aria-label="Search results" hidden></div><div id="more" hidden><button id="moreb" type="button" class="btn">Show more</button></div></div>
 <div class="panel-foot"><div class="keys"><span><kbd>↑</kbd><kbd>↓</kbd> to navigate</span><span><kbd>←</kbd><kbd>→</kbd> to cycle matches</span><span><kbd>esc</kbd> to close</span></div><p id="st" aria-live="polite"></p></div>

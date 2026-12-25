@@ -7,16 +7,20 @@ import { engineOf, engineUrl } from "../shared/engines";
 import { syncDock } from "./dock";
 import { $, applyTheme, emit, idle, on } from "./dom";
 import { bareHost, openUrl } from "./nav";
-import { isPinned, renderPins, shelf, togglePin } from "./pins";
+import { isPinned, removePin, renderPins, shelf } from "./pins";
 import { addRecent, clearRecents, prefs, removeRecent } from "./store";
 import { showToast } from "./toast";
 
 const q = $<HTMLInputElement>("q");
 const pins = $("pins");
 
-applyTheme(prefs.theme);
-renderPins(pins);
-syncDock();
+const applyPrefs = () => {
+  applyTheme(prefs.theme);
+  syncDock();
+};
+applyPrefs();
+// also when another tab saved
+on("prefs", applyPrefs);
 
 const visitedSites = () =>
   prefs.recents
@@ -33,7 +37,7 @@ const renderHome = () => {
 renderHome();
 on("recents", renderHome);
 on("pins", renderHome);
-$("clr-recents").addEventListener("click", clearRecents);
+$("clr-recents").addEventListener("click", () => showToast("Recent sites cleared", clearRecents()));
 
 pins.addEventListener("click", (e) => {
   const t = e.target as HTMLElement;
@@ -42,21 +46,19 @@ pins.addEventListener("click", (e) => {
     e.preventDefault();
     const u = rm.dataset.u!;
     if (rm.dataset.visited === "1") {
-      const removed = removeRecent(u);
-      if (removed) {
-        showToast(`Dismissed ${removed[1] || "link"}`, () => {
-          addRecent(removed[0], removed[1], removed[2]);
-        });
-      }
+      const name = prefs.recents.find((r) => r[0] === u)?.[1];
+      const undo = removeRecent(u);
+      if (undo) showToast(`Dismissed ${name || "link"}`, undo);
       return;
     }
-    const n = shelf().find((x) => x[0] === u)?.[1] ?? "";
-    const flip = () => {
-      togglePin(u, n);
+    const name = shelf().find((x) => x[0] === u)?.[1];
+    const undo = removePin(u);
+    if (!undo) return;
+    emit("pins");
+    showToast(`Removed ${name || "link"}`, () => {
+      undo();
       emit("pins");
-    };
-    flip();
-    showToast(`Removed ${n || "link"}`, flip);
+    });
     return;
   }
   if (t.closest(".add")) {
@@ -70,6 +72,8 @@ pins.addEventListener("click", (e) => {
 const visit = (e: Event) => {
   const t = e.target as HTMLElement;
   const a = t.closest<HTMLAnchorElement>("a.pin");
+  // auxclick also fires for the right button, and opening the menu is not a visit
+  if (e.type === "auxclick" && (e as MouseEvent).button !== 1) return;
   if (!a || t.closest(".rm") || (e.type === "click" && pins.classList.contains("edit"))) return;
   addRecent(a.href, a.querySelector(".lb")?.textContent || "", bareHost(a));
 };
@@ -80,6 +84,11 @@ const edit = $("edit");
 edit.addEventListener("click", () => {
   const editing = pins.classList.toggle("edit");
   edit.setAttribute("aria-pressed", String(editing));
+});
+// Escape ends shelf editing (a typed query and an open dialog have their own Escape)
+addEventListener("keydown", (e: KeyboardEvent) => {
+  if (e.key !== "Escape" || q.value || !pins.classList.contains("edit")) return;
+  if (!document.body.classList.contains("away") && !document.querySelector("dialog[open]")) edit.click();
 });
 
 let core: Promise<unknown> | undefined;
@@ -99,7 +108,10 @@ addEventListener("keydown", (e: KeyboardEvent) => {
   a.click();
 });
 
-$("btn-settings").addEventListener("click", () => void loadCore().then(() => emit("open-settings")));
+$("btn-settings").addEventListener("click", (e) => {
+  // a modified click opens Settings elsewhere and leaves this tab alone
+  if (!e.ctrlKey && !e.metaKey && !e.shiftKey) void loadCore().then(() => emit("open-settings"));
+});
 
 // `?q=` lets the browser use this page as its search engine
 const asked = new URLSearchParams(location.search).get("q");
@@ -126,7 +138,7 @@ addEventListener("load", () => {
     const sw = navigator.serviceWorker;
     // a new build takes over the cache-first worker: reload once so this visit shows it, not the next one
     // never under someone's fingers: a reload would throw away what they are typing
-    if (sw.controller) sw.addEventListener("controllerchange", () => q.value || location.reload(), { once: true });
+    if (sw.controller) sw.addEventListener("controllerchange", () => q.value || document.querySelector("dialog[open]") || location.reload(), { once: true });
     sw.register(__SW__).catch((e) => console.warn("service worker registration failed", e));
   }
 });

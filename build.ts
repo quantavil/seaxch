@@ -17,11 +17,11 @@ import { fetchDocs } from "./src/build/fetch-docs";
 import { renderHtml, manifest } from "./src/build/template";
 import { fetchText, GATEWAY_SOURCE, parseGatewayMap } from "./src/build/gateways";
 import { renderIcon } from "./src/build/icons";
-import { EMOJI_LICENSE, renderSprite } from "./src/build/sprite";
 import { fetchNsfwMarkdown } from "./src/build/nsfw";
 import { buildPostsBundle, buildPostsPage, fetchPosts, type PostMeta, type PostsBundle } from "./src/build/posts";
 import { applyGateways, type GatewayMap } from "./src/shared/gateways";
-import { EMOJI, HUE, NAV, NSFW_KEY, NSFW_TITLE, PAGES } from "./src/shared/pages";
+import { canon } from "./src/shared/links";
+import { HUE, NAV, NSFW_KEY, NSFW_TITLE, PAGES } from "./src/shared/pages";
 import { parsePage } from "./src/shared/parse";
 import { countEntries, SCHEMA, unaccounted, type NsfwFile, type PageData, type Seed } from "./src/shared/types";
 
@@ -143,10 +143,7 @@ if (postsData && postsData.bundle.order.length) {
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 
-const sprite = renderSprite(EMOJI);
-const emojiName = `emoji.${sha(sprite)}.svg`;
-
-const define = { __EMOJI__: JSON.stringify(emojiName), __SEED__: JSON.stringify(seedName), __NSFW__: JSON.stringify(nsfwName), __POSTS__: JSON.stringify(postsName), __SW__: JSON.stringify("sw.js") };
+const define = { __SEED__: JSON.stringify(seedName), __NSFW__: JSON.stringify(nsfwName), __POSTS__: JSON.stringify(postsName), __SW__: JSON.stringify("sw.js") };
 const app = await Bun.build({
   entrypoints: ["src/app/main.ts"],
   target: "browser",
@@ -173,9 +170,6 @@ const hues = Object.entries(HUE).map(([k, h]) => `[data-page=${k}]{--h:${h}}`).j
 const css = fontFace + (await cssBuild.outputs[0]!.text()).trim() + hues;
 
 // ---------------------------------------------------------------- 6. html, manifest, icons, service worker
-const counts: Record<string, number> = Object.fromEntries(pages.map((p) => [p.k, countEntries(p)]));
-const unique = new Set<string>();
-for (const p of pages) for (const s of p.s) for (const e of [...s.e, ...s.b.flatMap((b) => b.e)]) unique.add(e[1].toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, ""));
 // the home grid names what is inside each page: its first three sections
 const byKey = new Map(pages.map((p) => [p.k, p]));
 const grid = NAV.flatMap((g) => g.pages).map((k) => {
@@ -183,7 +177,7 @@ const grid = NAV.flatMap((g) => g.pages).map((k) => {
   if (!page) throw new Error(`NAV references missing page "${k}"`);
   return { k, subs: page.s.slice(0, 3).map((s) => s.n.split(" / ")[0]!) };
 });
-const html = renderHtml({ css, mainJs: main.name, counts, grid, emoji: emojiName, font: fontName, hasNsfw: !!nsfw, postsSubs: posts ? posts.s.slice(0, 3).map((s) => s.n) : null });
+const html = renderHtml({ css, mainJs: main.name, grid, font: fontName, hasNsfw: !!nsfw, postsSubs: posts ? posts.s.slice(0, 3).map((s) => s.n) : null });
 
 const files: Record<string, string | Uint8Array> = {
   "index.html": html,
@@ -193,15 +187,13 @@ const files: Record<string, string | Uint8Array> = {
   "icon-maskable-512.png": renderIcon(512, true),
   [seedName]: seedJson,
   [fontName]: fontBytes,
-  [emojiName]: sprite,
-  "emoji-LICENSE.txt": EMOJI_LICENSE,
   "font-LICENSE.txt": await Bun.file(`${fontDir}/LICENSE`).text(),
 };
 if (nsfw) files[nsfwName] = nsfwJson;
 if (postsName) files[postsName] = postsJson;
 for (const f of js) files[f.name] = f.text;
 
-const precache = ["index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", seedName, fontName, emojiName, ...js.map((f) => f.name)];
+const precache = ["index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", seedName, fontName, ...js.map((f) => f.name)];
 const version = sha(precache.map((n) => n + sha(files[n]!)).join("|"));
 const swBuild = await Bun.build({
   entrypoints: ["src/app/sw.ts"],
@@ -213,10 +205,10 @@ if (!swBuild.success) { for (const l of swBuild.logs) console.error(l); throw ne
 files["sw.js"] = await swBuild.outputs[0]!.text();
 
 // headers for hosts that honour a _headers file (Cloudflare Pages, Netlify). Hashed files are immutable.
-const immutable = [...js.map((f) => f.name), seedName, fontName, emojiName, ...(nsfw ? [nsfwName] : []), ...(postsName ? [postsName] : [])];
+const immutable = [...js.map((f) => f.name), seedName, fontName, ...(nsfw ? [nsfwName] : []), ...(postsName ? [postsName] : [])];
 // Hashed files get only the immutable rule: a catch-all `/*` would also match them and Cloudflare joins repeated headers
 const revalidate = ["/", "/index.html", "/sw.js", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
-const licenses = ["/emoji-LICENSE.txt", "/font-LICENSE.txt"];
+const licenses = ["/font-LICENSE.txt"];
 files["_headers"] =
   `/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n` +
   revalidate.map((n) => `${n}\n  Cache-Control: public, max-age=0, must-revalidate\n`).join("") +
@@ -228,6 +220,7 @@ for (const [name, data] of Object.entries(files)) await Bun.write(`${OUT}/${name
 
 // ---------------------------------------------------------------- 7. report + budgets
 const allEntries = pages.reduce((n, p) => n + countEntries(p), 0);
+const unique = new Set(pages.flatMap((p) => p.s.flatMap((s) => [...s.e, ...s.b.flatMap((b) => b.e)].map((e) => canon(e[1])))));
 log(`\nBuilt ${OUT}/  (${allEntries.toLocaleString()} entries, ${unique.size.toLocaleString()} unique urls, ${totalLinks.toLocaleString()} raw links${nsfw ? `, +${countEntries(nsfw).toLocaleString()} NSFW` : ", no NSFW"})`);
 const row = (n: string, d: string | Uint8Array) => log(`  ${n.padEnd(30)} raw ${kb(typeof d === "string" ? Buffer.byteLength(d) : d.length).padStart(10)}   gzip ${kb(gz(d)).padStart(9)}   brotli ${kb(br(d)).padStart(9)}`);
 for (const [n, d] of Object.entries(files)) if (!n.startsWith(".") && n !== "_headers") row(n, d);

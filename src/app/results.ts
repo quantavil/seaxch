@@ -14,8 +14,9 @@ import { $, el } from "./dom";
 import { best, isPick, squash, type Row, type Topic } from "./model";
 import { anchor, openUrl } from "./nav";
 import { plate } from "./plate";
-import { emoji, lineEl, marked, termsRe } from "./render";
+import { icon, lineEl, marked, termsRe } from "./render";
 import { search } from "./search";
+import { forgetSection } from "./section-view";
 import { addRecent, prefs } from "./store";
 import { fetchSuggestions } from "./suggest";
 import { searchTopics } from "./topics";
@@ -78,12 +79,17 @@ function select(option: HTMLElement | null, scroll = true): void {
     if (scroll) {
       card.scrollIntoView({ block: "nearest" });
       option.scrollIntoView({ block: "nearest" });
+      const box = card.querySelector(".lines");
+      if (box) clip(box);
     }
   } else {
     q.removeAttribute("aria-activedescendant");
   }
   status();
 }
+
+/** A list cut off below fades out there. */
+const clip = (lines: Element) => lines.classList.toggle("clip", lines.scrollHeight - lines.scrollTop - lines.clientHeight > 1);
 
 /** Forget the selection (the query changed under it, so Enter must not act on a stale row). */
 export const clearSelection = () => select(null);
@@ -149,15 +155,16 @@ function listCard(f: Topic, re: RegExp | undefined): HTMLElement {
     part.append(...marked(c, re));
     path.append(part);
   });
-  head.append("# ", emoji(f.pk, 18), path);
+  head.append("# ", icon(f.pk, 16), path);
 
   const go = () => {
     q.value = "";
+    forgetSection(); // jump there even if the address already names it
     if (location.hash === hash) dispatchEvent(new HashChangeEvent("hashchange"));
     else location.hash = hash;
   };
   head.addEventListener("click", (e) => {
-    if (e.ctrlKey || e.metaKey) return; // the anchor opens it in a new tab
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return; // the anchor opens it elsewhere
     e.preventDefault();
     go();
   });
@@ -302,10 +309,14 @@ function renderChips(all: Topic[], term: string): void {
     p.n++;
   }
   if (!pages.has(filter)) filter = "";
+  // rebuilding must not lose the keyboard's place or the row's scroll
+  const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".fchip")?.dataset.k;
+  const scrolled = fchips.scrollLeft;
   fchips.replaceChildren(
     ...[...pages].sort((a, b) => b[1].n - a[1].n).map(([pk, p]) => {
       const b = el("button", "fchip", p.pn);
       b.type = "button";
+      b.dataset.k = pk;
       b.append(el("small", "", String(p.n)));
       b.setAttribute("aria-pressed", String(filter === pk));
       b.addEventListener("click", () => {
@@ -317,7 +328,20 @@ function renderChips(all: Topic[], term: string): void {
     }),
   );
   fchips.hidden = pages.size < 2;
+  fchips.scrollLeft = scrolled;
+  if (focused) fchips.querySelector<HTMLElement>(`[data-k="${focused}"]`)?.focus();
 }
+
+// the row scrolls sideways with no scrollbar: let a plain mouse wheel move it
+fchips.addEventListener(
+  "wheel",
+  (e) => {
+    if (e.ctrlKey || e.deltaX || fchips.scrollWidth <= fchips.clientWidth) return;
+    e.preventDefault();
+    fchips.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+  },
+  { passive: false },
+);
 
 export function showResults(term: string): void {
   const re = termsRe(term);
@@ -333,17 +357,20 @@ export function showResults(term: string): void {
   cards[0]?.classList.add("first");
   list.replaceChildren(...(own.length && !filter ? [mineCard(own)] : []), ...cards);
   list.hidden = !list.childElementCount;
-  // cut-off cards fade out at the bottom
-  for (const u of list.querySelectorAll(".lines")) u.classList.toggle("clip", u.scrollHeight > u.clientHeight + 1);
+  for (const u of list.querySelectorAll(".lines")) clip(u);
   q.setAttribute("aria-expanded", String(!list.hidden));
-  $("count").textContent = all.length ? `Showing ${fmt(shown.length)} of ${fmt(inFilter.length)} ${inFilter.length === 1 ? "list" : "lists"}` : "";
+  // no lists, nothing to count or to switch between views of
+  $("meta").hidden = !all.length;
+  $("count").textContent = `Showing ${fmt(shown.length)} of ${fmt(inFilter.length)} ${inFilter.length === 1 ? "list" : "lists"}`;
   $("detail").setAttribute("aria-pressed", String(prefs.detail));
   more.hidden = inFilter.length <= shown.length;
 
   found = !list.hidden;
   empty.hidden = found;
-  if (!found) empty.textContent = st.textContent = `Nothing in FMHY matches “${term}”. Enter searches ${defaultEngine().n}.`;
-  else {
+  if (!found) {
+    empty.textContent = `Nothing in FMHY matches “${term}”. Enter searches ${defaultEngine().n}.`;
+    st.textContent = `No matches. Enter searches ${defaultEngine().n}`;
+  } else {
     status();
     if (own[0]?.strong && !filter) select(list.querySelector<HTMLElement>(".mine [role=option]"), false);
   }
@@ -377,6 +404,7 @@ const stops = () =>
  */
 export function bindResultKeys(onClose: () => void, flush: () => void): void {
   q.addEventListener("keydown", (e) => {
+    if (e.isComposing) return; // the arrows, Enter and Escape belong to the input method
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       flush();
       const all = stops();
@@ -392,7 +420,7 @@ export function bindResultKeys(onClose: () => void, flush: () => void): void {
       if (card.classList.contains("flat") || linesOf(card).length < 2) return;
       e.preventDefault();
       cycle(card, e.key === "ArrowRight" ? 1 : -1);
-    } else if (e.key === "Enter" && !e.isComposing) {
+    } else if (e.key === "Enter") {
       const term = q.value.trim();
       if (!term) return;
       e.preventDefault();

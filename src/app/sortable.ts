@@ -11,6 +11,10 @@ export type SortableOptions = {
    * the item; without one the whole item drags, for the mouse only (a finger on it means scrolling).
    */
   grip?: string;
+  /** without a grip, let a finger drag too (the items then need `touch-action:none`) */
+  touch?: boolean;
+  /** presses on these never start a drag */
+  ignore?: string;
   /** the direction the items run in */
   axis: "x" | "y";
   /** called once per finished move with the new key order */
@@ -37,7 +41,8 @@ export function sortable(root: HTMLElement, o: SortableOptions): void {
   };
 
   root.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || (!o.grip && e.pointerType !== "mouse")) return;
+    if (e.button !== 0 || (!o.grip && !o.touch && e.pointerType !== "mouse")) return;
+    if (o.ignore && (e.target as Element).closest(o.ignore)) return;
     const item = (e.target as Element).closest(o.grip ?? o.item)?.closest<HTMLElement>(o.item);
     if (!item || !root.contains(item)) return;
     const { clientX: x0, clientY: y0, pointerId } = e;
