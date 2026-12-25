@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { GROUPS, GROUP_OF, STARTER, monogram } from "../src/shared/groups";
+import { GROUPS, groupIndex, STARTER, monogram } from "../src/shared/groups";
 import { PAGES } from "../src/shared/pages";
 
 describe("groups", () => {
@@ -12,7 +12,8 @@ describe("groups", () => {
       expect(keys).toContain(key);
       expect(n).toBe(1);
     }
-    expect(Object.keys(GROUP_OF).sort()).toEqual([...keys].sort());
+    for (const key of keys) expect(GROUPS[groupIndex(key)]!.pages).toContain(key);
+    expect(groupIndex("nsfw")).toBe(GROUPS.length - 1);
   });
   test("starter links are well formed", () => {
     for (const s of STARTER) expect(() => new URL(s.u)).not.toThrow();

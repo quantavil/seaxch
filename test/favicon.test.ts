@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { FAVICON_HOST, faviconUrl } from "../src/shared/favicon";
 
 describe("faviconUrl", () => {
+  test("a site DuckDuckGo has no icon for keeps its letter tile", () => {
+    expect(faviconUrl("https://1337x.to/")).toBe("");
+  });
   test("uses the bare host without www", () => {
     expect(faviconUrl("https://www.movy.sx/path?q=1")).toBe(`${FAVICON_HOST}/ip3/movy.sx.ico`);
   });

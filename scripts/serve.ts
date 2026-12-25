@@ -2,7 +2,7 @@
 import { extname, join, normalize } from "node:path";
 const root = join(process.cwd(), "dist");
 const port = Number(process.argv[2] ?? process.env.PORT ?? 8080);
-const types: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".css": "text/css" };
+const types: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".css": "text/css", ".woff2": "font/woff2" };
 Bun.serve({
   port,
   async fetch(req) {
@@ -11,7 +11,7 @@ Bun.serve({
     if (rel.includes("..")) return new Response("bad path", { status: 400 });
     const f = Bun.file(join(root, rel));
     if (!(await f.exists())) return new Response("not found", { status: 404 });
-    const hashed = /\.[a-z0-9]{8,10}\.(js|json)$/.test(rel);
+    const hashed = /\.[a-z0-9]{8,10}\.(js|json|woff2)$/.test(rel);
     return new Response(f, { headers: { "content-type": types[extname(rel)] ?? "application/octet-stream", "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache" } });
   },
 });

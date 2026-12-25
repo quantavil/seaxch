@@ -3,7 +3,9 @@
  * then single links. Enter goes to their own site when the query is how it is spelled, otherwise to the web.
  */
 import { engineUrl } from "../shared/engines";
+import { groupIndex } from "../shared/groups";
 import { fmtCount as fmt } from "../shared/pages";
+import { groupSvg } from "../shared/svg";
 import { getIx, getTopicIx } from "./catalog";
 import { defaultEngine } from "./dock";
 import { $, el } from "./dom";
@@ -34,13 +36,13 @@ export const growLimit = () => (limit += 60);
 let selected: HTMLElement | null = null;
 /** What Enter does for a row (`tab`: Ctrl/Cmd held). */
 const actions = new WeakMap<Element, (tab: boolean) => void>();
-/** "12 links" — the status line adds what Enter would do right now. */
-let found = "";
+/** There are results on screen: the status line says what Enter would do right now. */
+let found = false;
 
 function status(): void {
   if (!found) return;
   const name = selected?.querySelector(".n, .ext-link")?.textContent;
-  st.textContent = `${found} \u00b7 ${name ? `Enter opens ${name}` : `Enter searches ${defaultEngine().n}`}`;
+  st.textContent = name ? `Enter opens ${name}` : `Enter searches ${defaultEngine().n}`;
 }
 
 function select(li: HTMLElement | null, scroll = true): void {
@@ -93,7 +95,9 @@ function topicRow(t: Topic, i: number): HTMLLIElement {
   const hash = `#${t.pk}?sec=${t.id}`;
   const a = el("a", "ext-link", t.sb || t.sc);
   a.href = hash;
-  li.append(a, el("span", "crumb", t.pn), el("span", "all", `All ${fmt(t.rows.length)} \u203a`));
+  const glyph = el("span", "gl");
+  glyph.innerHTML = groupSvg(groupIndex(t.pk), 18);
+  li.append(glyph, a, el("span", "crumb", t.pn), el("span", "all", `All ${fmt(t.rows.length)} \u203a`));
   const go = () => {
     q.value = "";
     if (location.hash === hash) dispatchEvent(new HashChangeEvent("hashchange"));
@@ -128,7 +132,7 @@ const caption = (text: string, cls = "") => {
   li.setAttribute("role", "presentation");
   return li;
 };
-const optionRows = () => [...list.children].filter((c): c is HTMLElement => c.getAttribute("role") === "option");
+const optionRows = () => [...list.querySelectorAll<HTMLElement>("[role=option]")];
 
 // ---------- suggestions ----------
 let sugTimer = 0;
@@ -140,6 +144,7 @@ function showSuggestions(items: string[]): void {
   const old = [...list.querySelectorAll<HTMLElement>(".sg, .sg-lbl")];
   const at = selected?.classList.contains("sg") ? old.filter((li) => li.classList.contains("sg")).indexOf(selected) : -1;
   for (const li of old) li.remove();
+  for (const g of list.querySelectorAll(".blk:empty")) g.remove();
   if (!items.length) return;
   const engine = defaultEngine();
   const rows = items.slice(0, 5).map((s, i) => {
@@ -152,8 +157,12 @@ function showSuggestions(items: string[]): void {
   const box = document.createDocumentFragment();
   box.append(caption(`Suggestions \u00b7 ${engine.n}`, "sg-lbl"), ...rows);
   if (list.querySelector(".r:not(.ext-row):not(.mine)") && !list.querySelector(".lbl:not(.sg-lbl)")) box.append(caption("From FMHY", "sg-lbl"));
-  if (after) after.after(box);
-  else list.prepend(box);
+  const group = el("ul", "blk");
+  group.setAttribute("role", "group");
+  group.append(box);
+  const mineBlock = after?.closest(".blk");
+  if (mineBlock) mineBlock.after(group);
+  else list.prepend(group);
   list.hidden = false;
   q.setAttribute("aria-expanded", "true");
   if (at >= 0) select(rows[at] ?? null, false);
@@ -183,12 +192,14 @@ export function showResults(term: string): void {
   const shown = new Set(own.map((m) => m.u));
   let hits: Hit[] = r.hits.filter((h) => !shown.has(h.r.u));
 
-  const blocks: { title: string; rows: HTMLLIElement[] }[] = [];
+  const blocks: { title: string; rows: HTMLLIElement[]; g?: number }[] = [];
   if (own.length) blocks.push({ title: "Your sites", rows: own.map(mineRow) });
 
   // someone who spells a name out wants that link before any list about it (a pick, so that an app
   // literally called "Screen Recorder" does not outrank the list of screen recorders)
-  const exact = hits[0] && squash(hits[0].r.n) === squash(term) && (isPick(hits[0].r) || !topics.length) ? hits[0] : undefined;
+  // Not when the reader's own site already answers to that name.
+  const named = own.some((m) => squash(m.n) === squash(term));
+  const exact = !named && hits[0] && squash(hits[0].r.n) === squash(term) && (isPick(hits[0].r) || !topics.length) ? hits[0] : undefined;
   if (exact) {
     shown.add(exact.r.u);
     blocks.push({ title: "Best match", rows: [hitRow(exact.r, "sr-top")] });
@@ -199,25 +210,33 @@ export function showResults(term: string): void {
       .filter((row) => !shown.has(row.u) && (!prefs.star || isPick(row)))
       .slice(0, TOPIC_LINKS);
     for (const row of picks) shown.add(row.u);
-    blocks.push({ title: "", rows: [topicRow(t, i), ...picks.map((row, n) => hitRow(row, `tp-${i}-${n}`))] });
+    const rows = [topicRow(t, i), ...picks.map((row, n) => hitRow(row, `tp-${i}-${n}`))];
+    blocks.push({ title: "", g: groupIndex(t.pk), rows });
   });
 
   hits = hits.filter((h) => !shown.has(h.r.u));
-  if (hits.length) blocks.push({ title: blocks.length ? "Links" : "", rows: hits.map((h, i) => hitRow(h.r, `sr-${i}`)) });
+  if (hits.length) blocks.push({ title: blocks.length ? "More matches" : "", rows: hits.map((h, i) => hitRow(h.r, `sr-${i}`)) });
 
   selected = null;
   q.removeAttribute("aria-activedescendant");
   st.hidden = false;
-  list.replaceChildren(...blocks.flatMap((b) => (b.title ? [caption(b.title), ...b.rows] : b.rows)));
+  list.replaceChildren(
+    ...blocks.map((b) => {
+      const group = el("ul", b.g === undefined ? "blk" : "blk ans");
+      group.setAttribute("role", "group");
+      if (b.g !== undefined) group.dataset.i = String(b.g);
+      group.append(...(b.title ? [caption(b.title)] : []), ...b.rows);
+      return group;
+    }),
+  );
   list.hidden = !blocks.length;
   q.setAttribute("aria-expanded", String(!!blocks.length));
   more.hidden = r.total <= r.hits.length;
 
-  if (!blocks.length) {
-    found = "";
-    st.textContent = `Nothing in FMHY matches \u201c${term}\u201d. Enter searches ${defaultEngine().n}.`;
-  } else {
-    found = r.total ? `${fmt(r.total)} link${r.total === 1 ? "" : "s"}` : "Your sites";
+  found = !!blocks.length;
+  st.classList.toggle("empty", !found);
+  if (!found) st.textContent = `Nothing in FMHY matches \u201c${term}\u201d. Enter searches ${defaultEngine().n}.`;
+  else {
     status();
     if (own[0]?.strong) select(list.querySelector<HTMLElement>("#me-0"), false);
   }

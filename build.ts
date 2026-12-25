@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import { fetchDocs } from "./scripts/fetch-docs";
@@ -18,6 +18,8 @@ import { renderHtml, manifest } from "./src/build/template";
 import { fetchText, GATEWAY_SOURCE, parseGatewayMap } from "./src/build/gateways";
 import { renderIcon } from "./src/build/icons";
 import { fetchNsfwMarkdown } from "./src/build/nsfw";
+import { best, toRows } from "./src/app/model";
+import { FEATURED } from "./src/shared/featured";
 import { applyGateways, type GatewayMap } from "./src/shared/gateways";
 import { NSFW_KEY, NSFW_TITLE, PAGES } from "./src/shared/pages";
 import { parsePage } from "./src/shared/parse";
@@ -136,13 +138,28 @@ const main = js.find((f) => f.entry)!;
 // css (minified by Bun's own CSS pipeline)
 const cssBuild = await Bun.build({ entrypoints: ["src/app/style.css"], minify: true });
 if (!cssBuild.success) throw new Error("css build failed");
-const css = (await cssBuild.outputs[0]!.text()).trim();
+// the one web font, self-hosted under a content hash; its licence ships beside it
+const fontDir = dirname(Bun.resolveSync("@fontsource-variable/schibsted-grotesk/package.json", import.meta.dir));
+const fontBytes = new Uint8Array(await Bun.file(`${fontDir}/files/schibsted-grotesk-latin-wght-normal.woff2`).arrayBuffer());
+const fontName = `ui.${sha(fontBytes)}.woff2`;
+const fontFace = `@font-face{font-family:"Schibsted Grotesk";src:url(${fontName}) format("woff2");font-weight:400 900;font-display:swap}`;
+const css = fontFace + (await cssBuild.outputs[0]!.text()).trim();
+
+const picks = Object.fromEntries(
+  pages.map((p) => {
+    const rows = toRows([p]);
+    const chosen = (FEATURED[p.k] ?? []).flatMap((n) => rows.find((r) => r.n === n) ?? []);
+    if (chosen.length < 3) log(`Home picks: ${p.k} is missing a featured name, filled from FMHY's order`);
+    const all = [...chosen, ...best(rows).filter((r) => !chosen.some((c) => c.n === r.n))];
+    return [p.k, all.slice(0, 3).map((r) => [r.n, r.u] as [string, string])];
+  }),
+);
 
 // ---------------------------------------------------------------- 6. html, manifest, icons, service worker
 const counts: Record<string, number> = Object.fromEntries(pages.map((p) => [p.k, countEntries(p)]));
 const unique = new Set<string>();
 for (const p of pages) for (const s of p.s) for (const e of [...s.e, ...s.b.flatMap((b) => b.e)]) unique.add(e[1].toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, ""));
-const html = renderHtml({ css, mainJs: main.name, counts, hasNsfw: !!nsfw });
+const html = renderHtml({ css, mainJs: main.name, counts, picks, font: fontName, hasNsfw: !!nsfw });
 
 const files: Record<string, string | Uint8Array> = {
   "index.html": html,
@@ -151,11 +168,13 @@ const files: Record<string, string | Uint8Array> = {
   "icon-512.png": renderIcon(512),
   "icon-maskable-512.png": renderIcon(512, true),
   [seedName]: seedJson,
+  [fontName]: fontBytes,
+  "font-LICENSE.txt": await Bun.file(`${fontDir}/LICENSE`).text(),
 };
 if (nsfw) files[nsfwName] = nsfwJson;
 for (const f of js) files[f.name] = f.text;
 
-const precache = ["index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", seedName, ...js.map((f) => f.name)];
+const precache = ["index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", seedName, fontName, ...js.map((f) => f.name)];
 const version = sha(precache.map((n) => n + sha(files[n]!)).join("|"));
 const swBuild = await Bun.build({
   entrypoints: ["src/app/sw.ts"],
@@ -167,7 +186,7 @@ if (!swBuild.success) { for (const l of swBuild.logs) console.error(l); throw ne
 files["sw.js"] = await swBuild.outputs[0]!.text();
 
 // headers for hosts that honour a _headers file (Cloudflare Pages, Netlify). Hashed files are immutable.
-const immutable = [...js.map((f) => f.name), seedName, ...(nsfw ? [nsfwName] : [])];
+const immutable = [...js.map((f) => f.name), seedName, fontName, ...(nsfw ? [nsfwName] : [])];
 // Hashed files get only the immutable rule: a catch-all `/*` would also match them and Cloudflare joins repeated headers
 const revalidate = ["/", "/index.html", "/sw.js", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 files["_headers"] =

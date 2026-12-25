@@ -69,7 +69,8 @@ describe("build output", () => {
     const html = await read("index.html");
     const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)![1]!;
     expect(csp).toContain("img-src 'self' data: https://icons.duckduckgo.com");
-    const markup = html.replace(csp, "");
+    // the library's pick links go anywhere the reader clicks; everything the page itself loads must not
+    const markup = html.replace(csp, "").replace(/<div class="pk">.*?<\/div>/g, "");
     const hosts = [...markup.matchAll(/https?:\/\/([\w.-]+)/g)].map((m) => m[1]);
     expect(new Set(hosts)).toEqual(new Set(["fmhy.net"]));
     expect(csp).toContain("raw.githubusercontent.com");

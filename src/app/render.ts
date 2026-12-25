@@ -111,6 +111,8 @@ export function rowEl(r: Row, { host = false, omit }: RowOpts = {}): HTMLLIEleme
   m.append(t);
 
   const parts = descParts(r).filter((p) => !omit?.has(p.toLowerCase()));
+  // a search hit with nothing to say says where FMHY lists it: same-named links are otherwise twins
+  if (host && !parts.length && !r.a.length && !r.x.length) parts.push(r.sb || r.sc);
   if (parts.length || r.a.length || r.x.length) {
     const body = el("div", "body");
     if (parts.length) {

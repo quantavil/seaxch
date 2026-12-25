@@ -13,17 +13,24 @@ Personal start page for the FMHY link directory. Static only, no framework, no a
 - `bun run e2e` — Playwright (TypeScript, `e2e/smoke.ts`) browser suite against `dist/`: five viewports, search, section view, Back, pins, NSFW opt-in, offline, phone stability. Build first; it serves `dist/` itself. One-time browser: `bunx playwright install chromium`
 - `bunx knip` — unused files/exports/dependencies; keep it clean (also run `bunx tsc --noEmit --noUnusedLocals --noUnusedParameters`)
 
-## Design rules (2026-12 overhaul)
+## Design rules ("Signage", 2026-12)
 
-1. Yours first: the reader's shelf and Recent outrank the directory in search and on the home screen.
-2. Answer, do not list: a job ("password manager") gets FMHY's own list for it with its top picks; long lists fold to 5.
-3. Every block earns its space: no hero banners, coloured cards, decorative backgrounds or counts on the home screen. One accent colour; colour only on what can be acted on and on FMHY pick markers.
+1. A library with good signs: each of the 8 groups owns one hue and one glyph, which follow it from the home column to the answer card to the page header. Colour marks, it never fills a card.
+2. Home shows real destinations (three named sites under each page), not only category names.
+3. Orange means "act here" or "selected", nothing else. Surfaces separate by fill, never by shadow.
+4. Yours first: the reader's shelf and Recent outrank the directory in search and on the home screen.
+5. Answer, do not list: a job ("password manager") gets FMHY's own list for it as the one filled card; long lists fold to 5.
+
+Tokens live at the top of `src/app/style.css`; `[data-i="0..7"]` sets a group's hue `--c`.
 
 ## Architecture
 
 - `src/shared/parse.ts` — tolerant FMHY markdown parser; invariant: every `](http` lands in one stats bucket
 - `src/shared/svg.ts` — central static SVG art; no emoji anywhere in `src/`. Brand marks: DDG needs `fill-rule="evenodd"`. Reddit dispatches to site-wide `reddit.com/search`
-- `src/build/template.ts` — SSR shell (header, shelf, Recent, library index) + strict CSP
+- `src/build/template.ts` — SSR shell (header, shelf, Recent, library with home picks) + strict CSP
+- `src/shared/featured.ts` — the three sites named under each page on home; a name upstream drops is filled from `best()` at build
+- `src/shared/groups.ts` — `GROUPS` order is the hue and glyph order (`GROUP_ART` in `svg.ts`, `[data-i]` in CSS): change them together
+- Font: `@fontsource-variable/schibsted-grotesk` (latin), copied by `build.ts` to `dist/ui.<hash>.woff2` with its licence; `@font-face` is prepended there, not in style.css
 - `src/app/main.ts` — critical path ≤6KB gzip (prefs, shelf, Recent, `?q=`). Never import `svg.ts` or `groups.ts` from here: either drags every icon / group into `main.js`. `core.ts` (routing, events, boot) lazy-loads the dataset and views
 - `src/app/model.ts` — `Row`, `Topic` (one FMHY heading with its links), `best()` (🌟, then ⭐, then FMHY order)
 - `src/app/topics.ts` — heading search: light stemming, `SAME`/`RELATED` synonyms, `OPTIONAL` words that never veto, platform pages demoted unless asked. Tune with `test/topics.test.ts`
@@ -36,6 +43,9 @@ Personal start page for the FMHY link directory. Static only, no framework, no a
 
 ## Conventions
 
+- Home picks are server-rendered anchors: `main.ts` gives them the new-tab setting and records them in Recent. On touch they are preview text and the whole entry opens the page
+- The gear and the brand clear a typed query, or the results would win the route
+- `favicon.ts` `NO_ICON`: hosts where DuckDuckGo answers with a placeholder keep the letter tile
 - No `innerHTML` with dataset; static SVGs only via `src/shared/svg.ts`. No inline `style=""` (CSP)
 - Enter: the selected row, else the first enabled web engine. The only automatic selection is a `strong` shelf/Recent match. Results render synchronously before Enter or arrows act (`flush`), so a fast typist never acts on the old query. External queries are never recorded in Recent
 - External search dispatch: the web chips (only while there is a query) and Enter. Engines live in `src/shared/engines.ts`; suggestions are opt-in JSONP (Google, Yandex)

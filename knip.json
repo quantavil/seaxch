@@ -14,5 +14,8 @@
     "scripts/*.ts",
     "test/**/*.ts",
     "e2e/*.ts"
+  ],
+  "ignoreDependencies": [
+    "@fontsource-variable/schibsted-grotesk"
   ]
 }

@@ -83,6 +83,17 @@ const visit = (e: Event) => {
 pins.addEventListener("click", visit);
 pins.addEventListener("auxclick", visit);
 
+// the library's pick links are server-rendered: they follow the new-tab setting and count as opened here
+const openedPick = (e: MouseEvent) => {
+  const a = (e.target as HTMLElement).closest<HTMLAnchorElement>(".pk a");
+  if (!a || e.button > 1) return;
+  if (prefs.newTab) a.target = "_blank";
+  else a.removeAttribute("target");
+  addRecent(a.href, a.textContent!, bareHost(a));
+};
+$("cats").addEventListener("click", openedPick);
+$("cats").addEventListener("auxclick", openedPick);
+
 const edit = $("edit");
 edit.addEventListener("click", () => {
   const editing = pins.classList.toggle("edit");

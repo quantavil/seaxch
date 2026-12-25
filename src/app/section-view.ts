@@ -2,10 +2,10 @@
  * A page's own view. Every FMHY heading is one short list: its picks first, the rest one tap away. Words
  * that every link in a list repeats are said once above it, so rows show only what tells them apart.
  */
-import { GROUP_OF } from "../shared/groups";
-import { fmtCount as fmt } from "../shared/pages";
+import { GROUPS, groupIndex } from "../shared/groups";
+import { fmtCount as fmt, PAGES } from "../shared/pages";
 import type { PageData } from "../shared/types";
-import { searchSvg } from "../shared/svg";
+import { groupSvg, searchSvg } from "../shared/svg";
 import { countOf } from "./catalog";
 import { $, el } from "./dom";
 import { best, isPick, toTopics, type Row, type Topic } from "./model";
@@ -125,7 +125,7 @@ export function showView(p: PageData, shown: boolean): void {
     if (!s || s.name !== t.sc) {
       const box = el("section", "sec");
       box.id = `group-${secs.length}`;
-      box.append(el("h3", "", t.sc));
+      if (t.sc !== p.n) box.append(el("h3", "", t.sc));
       secs.push((s = { box, name: t.sc, lists: [] }));
     }
     const l = listEl(t, p.k);
@@ -133,8 +133,27 @@ export function showView(p: PageData, shown: boolean): void {
     s.box.append(l.box);
   }
 
+  const gi = groupIndex(p.k);
+  $("view").dataset.i = String(gi);
+  const glyph = el("span", "gl");
+  glyph.innerHTML = groupSvg(gi, 26);
+  const text = el("div");
+  text.append(el("h2", "", p.n), el("p", "", `${fmt(countOf(p))} links`));
   const title = el("div", "page-title");
-  title.append(el("h2", "", p.n), el("p", "", [GROUP_OF[p.k]?.n, `${fmt(countOf(p))} links`].filter(Boolean).join(" \u00b7 ")));
+  title.append(glyph, text);
+
+  // tabs to the other pages of the same group; a page in no group (NSFW) has none
+  const group = GROUPS[gi]!;
+  const siblings = group.pages.includes(p.k) ? group.pages : [];
+  const sib = el("nav", "sib");
+  sib.setAttribute("aria-label", group.n);
+  sib.hidden = siblings.length < 2;
+  for (const k of siblings) {
+    const a = el("a", k === p.k ? "on" : "", PAGES.find((x) => x.k === k)!.n);
+    a.href = `#${k}`;
+    if (k === p.k) a.setAttribute("aria-current", "page");
+    sib.append(a);
+  }
 
   const filter = el("label", "filter");
   filter.innerHTML = searchSvg(18);
@@ -205,7 +224,7 @@ export function showView(p: PageData, shown: boolean): void {
   );
   for (const s of secs) observer.observe(s.box);
 
-  $("view").replaceChildren(head, layout);
+  $("view").replaceChildren(head, sib, layout);
   scrollTo(0, 0);
 
   // a topic opened from search results: unfold it and go there

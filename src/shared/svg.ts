@@ -132,3 +132,16 @@ export function extraSvg(label: string, url: string, size: number): string | nul
   if (l === "info" || l === "note" || l === "notes" || l === "availability" || l === "warning" || l === "limits") return infoSvg(size);
   return null;
 }
+
+/** One glyph per intent group, in GROUPS order. */
+const GROUP_ART = [
+  '<rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m10 9 5 3-5 3z" fill="currentColor"/>',
+  '<path d="M12 6.5C10 5 7 4.5 3 4.5v14c4 0 7 .5 9 2 2-1.5 5-2 9-2v-14c-4 0-7 .5-9 2zM12 6.5v14"/>',
+  '<path d="M7 7h10a5 5 0 0 1 5 5.5c-.3 3-1.2 5-3 5-2 0-2.5-2.5-4.5-2.5h-5C7.5 15 7 17.5 5 17.5c-1.8 0-2.700-2-3-5A5 5 0 0 1 7 7z"/><path d="M8 9.5v3M6.5 11h3M16 11h.01"/>',
+  '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15"/>',
+  '<path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z"/><path d="m14 6.5 3.5 3.5"/>',
+  '<path d="M12 2.5 4 5.5v6c0 5 3.400 8.300 8 10 4.600-1.700 8-5 8-10v-6z"/><path d="m8.5 12 2.5 2.5 4.5-4.5"/>',
+  '<path d="M12 3v12M7 10.5l5 5 5-5M4 20.5h16"/>',
+  '<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',
+];
+export const groupSvg = (i: number, size: number): string => wrap(size, GROUP_ART[i]!);

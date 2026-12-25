@@ -49,8 +49,8 @@ try {
     const box = (await pg.locator(".bar").boundingBox())!;
     if (w < 640) {
       check(`${name}: search bar docked at the bottom`, box.y + box.height > h - 8, box);
-      const cols = await pg.evaluate(() => getComputedStyle(document.querySelector(".grp")!).gridTemplateColumns.split(" ").length);
-      check(`${name}: library groups stack`, cols === 1, cols);
+      const lefts = await pg.evaluate(() => new Set([...document.querySelectorAll(".grp")].map((g) => Math.round(g.getBoundingClientRect().x))).size);
+      check(`${name}: library groups stack`, lefts === 1, lefts);
     } else {
       check(`${name}: search bar sits in the header`, box.y < 260, box);
       if (w >= 1100) check(`${name}: search bar is centred`, Math.abs(box.x + box.width / 2 - w / 2) < 3, box);
@@ -104,7 +104,7 @@ try {
   check("search: ArrowUp from the first hit returns to the typed text", (await pg.locator("#list .r.on").count()) === 0);
   await pg.fill("#q", "zzqxjw");
   await pg.waitForTimeout(300);
-  check("search: no match leaves no list (the chips and Enter are the way out)", (await pg.locator("#list>li").count()) === 0 && /Nothing in FMHY matches/.test(await pg.innerText("#st")));
+  check("search: no match leaves no list (the chips and Enter are the way out)", (await pg.locator("#list li").count()) === 0 && /Nothing in FMHY matches/.test(await pg.innerText("#st")));
   await pg.fill("#q", "libgen");
   await pg.waitForTimeout(300);
   await pg.keyboard.press("Escape");
@@ -149,6 +149,31 @@ try {
   check("yours: Enter right after typing still goes to the site", (await opened()).at(-1) === "https://www.wikipedia.org/", await opened());
   await pg.fill("#q", "");
   await pg.waitForTimeout(200);
+
+  // the gear and the brand lead away from the results
+  await pg.fill("#q", "libgen");
+  await pg.waitForTimeout(300);
+  await pg.click("#btn-settings");
+  await pg.waitForTimeout(300);
+  check("header: the gear opens Settings while a query is typed", (await pg.isVisible("#settings-view")) && (await pg.inputValue("#q")) === "");
+  await pg.click(".brand");
+  await pg.waitForTimeout(300);
+  await pg.fill("#q", "libgen");
+  await pg.waitForTimeout(300);
+  await pg.click(".brand");
+  await pg.waitForTimeout(300);
+  check("header: the brand goes home while a query is typed", (await pg.isVisible("#home")) && (await pg.inputValue("#q")) === "");
+
+  // a site named on the home screen counts as opened
+  await pg.route("**/*", (route) => (route.request().url().startsWith(BASE) ? route.fallback() : route.fulfill({ contentType: "text/html", body: "stub" })));
+  const pick = pg.locator(".pk a").first();
+  const picked = (await pick.innerText()).trim();
+  await pick.click();
+  await pg.waitForTimeout(300);
+  await pg.goto(BASE);
+  await pg.waitForSelector("#recents-list .lrow");
+  check("home: a pick under a page lands in Recent", (await pg.innerText("#recents-list")).includes(picked), await pg.innerText("#recents-list"));
+  await pg.unroute("**/*");
 
   // section view, in-header Back, scroll memory
   await pg.evaluate(() => scrollTo(0, 120));
@@ -264,7 +289,7 @@ try {
   await pg.goto(`${BASE}#`);
   await pg.fill("#q", "libgen");
   await pg.waitForSelector("#list .sg");
-  check("suggest: rows appear above the hits", (await pg.locator("#list .sg").count()) === 2 && /^suggestions/i.test(await pg.locator("#list>li").first().innerText()) && (await pg.locator("#list>li.lbl").count()) === 2);
+  check("suggest: rows appear above the hits", (await pg.locator("#list .sg").count()) === 2 && /^suggestions/i.test(await pg.locator("#list li").first().innerText()) && (await pg.locator("#list li.lbl").count()) === 2);
   await pg.keyboard.press("ArrowDown");
   await pg.keyboard.press("Enter");
   check("suggest: Enter on a suggestion searches it", (await opened()).at(-1) === "https://www.google.com/search?q=libgen%20mirror", await opened());

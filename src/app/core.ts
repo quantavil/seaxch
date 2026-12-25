@@ -156,8 +156,16 @@ on("prefs", async () => {
   syncNsfwTile();
   route();
 });
+// the gear and the brand lead away from the results, so the query goes: otherwise it wins the route
 on("open-settings", () => {
-  location.hash = "#settings";
+  q.value = "";
+  if (location.hash === "#settings") route();
+  else location.hash = "#settings";
+});
+document.querySelector(".brand")!.addEventListener("click", () => {
+  if (!q.value) return;
+  q.value = "";
+  schedule();
 });
 
 // ---------- boot ----------

@@ -18,6 +18,7 @@
     "e2e": "bun e2e/smoke.ts"
   },
   "dependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "@leeoniya/ufuzzy": "^1.0.19"
   },
   "devDependencies": {

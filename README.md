@@ -48,7 +48,7 @@ NSFW is a **separate file** (`nsfw.<hash>.json`) that is only downloaded when yo
 
 ```
 build (you, rarely)                       browser
-  parse pages ─► seed.<hash>.json          first paint: index.html + main.js (~15 KB gzip)
+  parse pages ─► seed.<hash>.json          first paint: index.html + main.js (~17 KB gzip)
   bundle app, inline CSS                    idle: core.js (dataset + uFuzzy + UI), service worker
   index.html, sw.js, icons ─► dist/         first open of each day: updater.js
 ```
@@ -64,7 +64,8 @@ build (you, rarely)                       browser
 | | |
 |---|---|
 | Dataset | 19,900 entries · 19,057 unique URLs · 28,508 raw links, every one accounted for (+552 NSFW) |
-| First paint payload | 14.6 KB gzip (budget 20) · critical JS 4.9 KB gzip (budget 6) |
+| First paint payload | 17.3 KB gzip (budget 20) · critical JS 4.9 KB gzip (budget 6) |
+| Web font | 47 KB (Schibsted Grotesk, latin, OFL), self-hosted, preloaded, cached offline |
 | Seed | ~2 MB raw · ~580 KB gzip (one-time, then cached) |
 | Search | uFuzzy over the full dataset, per keystroke, no network |
 

@@ -6,11 +6,14 @@
  */
 export const FAVICON_HOST = "https://icons.duckduckgo.com";
 
+/** DuckDuckGo has no icon for these and answers with a grey arrow that loads like a real one: keep the letter tile. */
+const NO_ICON = new Set(["1337x.to"]);
+
 export function faviconUrl(url: string): string {
   try {
     const u = new URL(url);
     const host = u.hostname.replace(/^www\./, "");
-    return /^https?:$/.test(u.protocol) && host ? `${FAVICON_HOST}/ip3/${host}.ico` : "";
+    return /^https?:$/.test(u.protocol) && host && !NO_ICON.has(host) ? `${FAVICON_HOST}/ip3/${host}.ico` : "";
   } catch {
     return "";
   }
