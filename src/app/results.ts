@@ -6,13 +6,15 @@
  * the lists single links came from. ↑↓ moves between cards, ←→ through a card's lines, Enter opens.
  */
 import { engineUrl } from "../shared/engines";
-import { urlKeys } from "../shared/links";
+import { canon, hostOf, urlKeys } from "../shared/links";
 import { fmtCount as fmt } from "../shared/pages";
+import { typedUrl } from "./address";
 import { getIx, getTopicIx } from "./catalog";
 import { defaultEngine } from "./dock";
 import { $, el } from "./dom";
 import { best, isPick, squash, type Row, type Topic } from "./model";
 import { anchor, openUrl } from "./nav";
+import { shelf } from "./pins";
 import { plate } from "./plate";
 import { icon, lineEl, marked, termsRe } from "./render";
 import { search } from "./search";
@@ -52,10 +54,13 @@ let ids = 0;
 const cardOf = (o: Element) => o.closest<HTMLElement>(".card")!;
 const linesOf = (card: Element) => [...card.querySelectorAll<HTMLElement>("[role=option]")];
 
+/** What Enter does with nothing selected. */
+const enterDoes = (term: string) => (typedUrl(term) ? `opens ${term}` : `searches ${defaultEngine().n}`);
+
 function status(): void {
   if (!found) return;
   const name = selected?.querySelector(".n, .ext-link, .path")?.textContent;
-  st.textContent = name ? `Enter opens ${name}` : `Enter searches ${defaultEngine().n}`;
+  st.textContent = name ? `Enter opens ${name}` : `Enter ${enterDoes(q.value.trim())}`;
 }
 
 function select(option: HTMLElement | null, scroll = true): void {
@@ -115,6 +120,13 @@ function linkOption(li: HTMLLIElement, u: string, n: string, h: string): HTMLLIE
     addRecent(u, n, h);
     openUrl(u, tab);
   });
+}
+
+/** A typed address is a visit like any other; a saved site keeps the name it has. */
+function openTyped(url: string, tab: boolean): void {
+  const saved = [...shelf(), ...prefs.recents].find((s) => canon(s[0]) === canon(url));
+  addRecent(url, saved?.[1] ?? hostOf(url), hostOf(url));
+  openUrl(url, tab);
 }
 
 /** `flat`: a short list the arrows walk line by line, not a FMHY list they step over whole. */
@@ -240,7 +252,8 @@ function refreshSuggestions(term: string): void {
     sugEngine = prefs.suggest;
     sugLast = [];
   }
-  if (!prefs.suggest) return;
+  // an address is not a search: keep it away from the engine
+  if (!prefs.suggest || /^https?:/i.test(term) || typedUrl(term)) return;
   const lower = term.toLowerCase();
   if (sugLast.length) showSuggestions(sugLast.filter((s) => s.toLowerCase().startsWith(lower) && s.toLowerCase() !== lower));
   sugTimer = window.setTimeout(async () => {
@@ -368,11 +381,12 @@ export function showResults(term: string): void {
   found = !list.hidden;
   empty.hidden = found;
   if (!found) {
-    empty.textContent = `Nothing in FMHY matches “${term}”. Enter searches ${defaultEngine().n}.`;
-    st.textContent = `No matches. Enter searches ${defaultEngine().n}`;
+    empty.textContent = `Nothing in FMHY matches “${term}”. Enter ${enterDoes(term)}.`;
+    st.textContent = `No matches. Enter ${enterDoes(term)}`;
   } else {
     status();
-    if (own[0]?.strong && !filter) select(list.querySelector<HTMLElement>(".mine [role=option]"), false);
+    // a whole address goes where it says, not to a saved page that starts the same way
+    if (own[0]?.strong && !filter && !typedUrl(term)) select(list.querySelector<HTMLElement>(".mine [role=option]"), false);
   }
   refreshSuggestions(term);
 }
@@ -427,7 +441,9 @@ export function bindResultKeys(onClose: () => void, flush: () => void): void {
       flush();
       const tab = e.ctrlKey || e.metaKey;
       const act = selected && actions.get(selected);
+      const url = typedUrl(term);
       if (act) act(tab);
+      else if (url) openTyped(url, tab);
       else openUrl(engineUrl(defaultEngine(), term), tab);
     } else if (e.key === "Escape") {
       if (q.value) {

@@ -136,6 +136,11 @@ try {
   await pg.fill("#q", "zzqxjw");
   await pg.waitForTimeout(300);
   check("search: no match says so (the chips and Enter are the way out)", (await pg.locator("#list .ln").count()) === 0 && /Nothing in FMHY matches/.test(await pg.innerText("#empty")));
+  await pg.fill("#q", "example.org/typed");
+  await pg.keyboard.press("Enter"); // before the debounce has run
+  check("address: Enter opens a typed address", (await opened()).at(-1) === "https://example.org/typed", await opened());
+  await pg.waitForTimeout(300);
+  check("address: the status line says it opens", /Enter opens example\.org\/typed/.test(await pg.innerText("#st")), await pg.innerText("#st"));
 
   // the overlay: category chips, several cards, stepping through one card's lines
   await pg.fill("#q", "torrent");
